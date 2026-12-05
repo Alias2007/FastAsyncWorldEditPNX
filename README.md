@@ -18,6 +18,10 @@ Plugin inicial de edición de mundo para PowerNukkitX (rama master, API `3.0.6`)
 | `//schem save\|load\|list\|delete <nombre> [bloque]` | Guarda, carga, lista o borra esquemas en `plugins/FastAsyncWorldEditPNX/schematics/` (también `//schematic`). Al cargar, los ids que PNX no reconoce se reemplazan por `[bloque]` (por defecto `minecraft:stone`) y el comando informa cuántos reparó |
 | `//wand` | Te da una hacha de madera con nombre "Hacha FAWE": click izquierdo marca pos1, click derecho marca pos2 (no coloca ni rompe bloques) |
 | `//brush <bloque> [radio] [esfera\|cilindro\|cubo]` | Configura la brocha y te da una pala dorada "Brocha FAWE". Clic derecho sobre un bloque aplica la forma centrada justo fuera de la cara clicada. Radio de 1 a 15 (por defecto 3). Clic izquierdo no hace nada |
+| `//sphere <bloque> [radio]` | Crea una esfera centrada en tu posición (radio 1 a 15, por defecto 3) |
+| `//cyl <bloque> [radio]` | Crea un cilindro vertical centrado en tu posición (radio 1 a 15) |
+| `//hollow` | Vacía el interior de la selección, dejando solo la capa exterior |
+| `//flip <x\|y\|z>` | Refleja la selección en un eje |
 | `//fawehelp` | Lista los comandos |
 
 Los ids de bloque deben existir en el registro de PNX; si no, el comando se rechaza sin tocar el mundo.

@@ -38,6 +38,8 @@ public final class Commands {
                 new CopyCommand(), new CutCommand(), new PasteCommand(), new UndoCommand(),
                 new SchemCommand("schem"), new SchemCommand("schematic"),
                 new WandCommand(), new BrushCommand(),
+                new ShapeCommand("sphere", Brush.Shape.SPHERE), new ShapeCommand("cyl", Brush.Shape.CYLINDER),
+                new HollowCommand(), new FlipCommand(),
                 new FaweHelpCommand()
         };
     }
@@ -495,6 +497,119 @@ public final class Commands {
         }
     }
 
+    // ---------- formas y transformaciones ----------
+
+    /** Aplica una forma centrada en tu posición (//sphere y //cyl). */
+    public static final class ShapeCommand extends Command {
+        private final Brush.Shape shape;
+        private final String usage;
+
+        public ShapeCommand(String name, Brush.Shape shape) {
+            super("/" + name, "Crea una " + (shape == Brush.Shape.SPHERE ? "esfera" : "cilindro")
+                    + " centrada en tu posición", "//" + name + " <bloque> [radio]");
+            this.shape = shape;
+            this.usage = "//" + name + " <bloque> [radio]";
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            if (args.length < 1) {
+                sendError(sender, "Uso: " + usage);
+                return true;
+            }
+            String id = RegionEditor.canonicalId(args[0]);
+            if (id == null) {
+                sendError(sender, "Bloque desconocido para PNX: " + args[0]);
+                return true;
+            }
+            int radius = Brush.DEFAULT_RADIUS;
+            if (args.length > 1) {
+                try {
+                    radius = Integer.parseInt(args[1]);
+                } catch (NumberFormatException e) {
+                    sendError(sender, "El radio debe ser un número entero.");
+                    return true;
+                }
+            }
+            if (radius < 1 || radius > Brush.MAX_RADIUS) {
+                sendError(sender, "El radio debe estar entre 1 y " + Brush.MAX_RADIUS + ".");
+                return true;
+            }
+            Block template = RegionEditor.resolve(id);
+            Brush.Settings settings = new Brush.Settings(id, shape, radius);
+            applyEdit(sender, player, () -> Brush.apply(player.getLevel(), player.getFloorX(),
+                    player.getFloorY(), player.getFloorZ(), settings, template),
+                    "bloques puestos con " + args[0]);
+            return true;
+        }
+    }
+
+    /** //hollow: vacía el interior de la selección. */
+    public static final class HollowCommand extends Command {
+        public HollowCommand() {
+            super("/hollow", "Vacía el interior de la selección, dejando solo la capa exterior", "//hollow");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            Optional<Region> region = requireRegion(sender, player);
+            if (region.isEmpty()) {
+                return true;
+            }
+            Block air = RegionEditor.resolve(RegionEditor.AIR);
+            runEdit(sender, player, region.get(), () -> RegionEditor.hollow(region.get(), air),
+                    "bloques vaciados en el interior");
+            return true;
+        }
+    }
+
+    /** //flip x|y|z: refleja la selección en un eje. */
+    public static final class FlipCommand extends Command {
+        public FlipCommand() {
+            super("/flip", "Refleja la selección en un eje", "//flip <x|y|z>");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            if (args.length < 1 || args[0].length() != 1 || "xyz".indexOf(args[0].charAt(0)) < 0) {
+                sendError(sender, "Uso: //flip <x|y|z>");
+                return true;
+            }
+            char axis = Character.toLowerCase(args[0].charAt(0));
+            Optional<Region> region = requireRegion(sender, player);
+            if (region.isEmpty()) {
+                return true;
+            }
+            runEdit(sender, player, region.get(), () -> RegionEditor.flip(region.get(), axis),
+                    "bloques reflejados en el eje " + axis);
+            return true;
+        }
+    }
+
+    /** Ejecuta una operación que no depende de la selección y la guarda en el historial. */
+    private static void applyEdit(CommandSender sender, Player player, java.util.function.Supplier<Edit> op,
+            String summary) {
+        try {
+            Edit edit = op.get();
+            History.push(player.getName(), edit);
+            sender.sendMessage(OK + fmt(edit.changed()) + " " + summary + " (revisados " + fmt(edit.scanned()) + ")");
+        } catch (IllegalArgumentException e) {
+            sendError(sender, e.getMessage());
+        }
+    }
+
     // ---------- esquemas ----------
 
     /** //schem y //schematic: save, load, list, delete. */
@@ -613,6 +728,9 @@ public final class Commands {
             sender.sendMessage("  //copy, //cut, //paste - portapapeles");
             sender.sendMessage("  //undo - deshacer la última operación");
             sender.sendMessage("  //wand - hacha de selección (click izquierdo = pos1, derecho = pos2)");
+            sender.sendMessage("  //sphere, //cyl <bloque> [radio] - esfera o cilindro en tu posición");
+            sender.sendMessage("  //hollow - vaciar el interior de la selección");
+            sender.sendMessage("  //flip <x|y|z> - reflejar la selección");
             sender.sendMessage("  //brush <bloque> [radio] [esfera|cilindro|cubo] - brocha (clic derecho)");
             sender.sendMessage("  //schem save|load|list|delete <nombre> - esquemas (también //schematic)");
             return true;

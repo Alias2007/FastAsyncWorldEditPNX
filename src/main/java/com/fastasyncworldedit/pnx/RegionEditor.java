@@ -126,6 +126,56 @@ public final class RegionEditor {
         return new Edit(level, region.volume(), log);
     }
 
+    /** Vacía el interior de la región y deja solo la capa exterior. */
+    public static Edit hollow(Region region, Block air) {
+        checkVolume(region);
+        Level level = region.level();
+        List<Change> log = new ArrayList<>();
+        for (int x = region.minX(); x <= region.maxX(); x++) {
+            for (int y = region.minY(); y <= region.maxY(); y++) {
+                for (int z = region.minZ(); z <= region.maxZ(); z++) {
+                    boolean edge = x == region.minX() || x == region.maxX()
+                            || y == region.minY() || y == region.maxY()
+                            || z == region.minZ() || z == region.maxZ();
+                    if (!edge) {
+                        place(level, log, x, y, z, air);
+                    }
+                }
+            }
+        }
+        return new Edit(level, region.volume(), log);
+    }
+
+    /** Refleja la región en el eje indicado ('x', 'y' o 'z'). Las celdas ilegibles no se tocan. */
+    public static Edit flip(Region region, char axis) {
+        checkVolume(region);
+        Level level = region.level();
+        Clipboard.Clip snapshot = Clipboard.copy(region, region.minX(), region.minY(), region.minZ());
+        Block[] src = snapshot.blocks();
+        int sx = snapshot.sizeX();
+        int sy = snapshot.sizeY();
+        int sz = snapshot.sizeZ();
+        List<Change> log = new ArrayList<>();
+        for (int x = 0; x < sx; x++) {
+            for (int y = 0; y < sy; y++) {
+                for (int z = 0; z < sz; z++) {
+                    int fx = axis == 'x' ? sx - 1 - x : x;
+                    int fy = axis == 'y' ? sy - 1 - y : y;
+                    int fz = axis == 'z' ? sz - 1 - z : z;
+                    Block b = src[(fx * sy + fy) * sz + fz];
+                    if (b == null) {
+                        continue;
+                    }
+                    Change c = placeAt(level, region.minX() + x, region.minY() + y, region.minZ() + z, b);
+                    if (c != null) {
+                        log.add(c);
+                    }
+                }
+            }
+        }
+        return new Edit(level, region.volume(), log);
+    }
+
     /** Cuenta los bloques con id canónico {@code id} dentro de la región. */
     public static long count(Region region, String id) {
         checkVolume(region);

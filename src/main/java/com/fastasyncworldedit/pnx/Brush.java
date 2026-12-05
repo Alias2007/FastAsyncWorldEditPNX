@@ -80,6 +80,11 @@ public final class Brush {
      */
     public static Edit apply(Level level, int cx, int cy, int cz, Settings settings, Block template) {
         int r = settings.radius();
+        long side = 2L * r + 1;
+        if (side * side * side > RegionEditor.MAX_VOLUME) {
+            throw new IllegalArgumentException("La brocha de radio " + r + " supera el máximo de "
+                    + RegionEditor.MAX_VOLUME + " bloques.");
+        }
         List<RegionEditor.Change> log = new ArrayList<>();
         long scanned = 0;
         for (int dx = -r; dx <= r; dx++) {
