@@ -53,7 +53,7 @@ Plugin inicial de edición de mundo para PowerNukkitX (rama master, API `3.0.6`)
 | `//naturalize` | En cada columna de la selección: césped en la superficie, 3 capas de tierra debajo y piedra más abajo |
 | `//green` | Convierte en césped la tierra que tiene aire encima, dentro de la selección |
 | `//fill <bloque> [radio] [profundidad]` | Rellena huecos de aire bajo tu posición, en un cilindro de radio 1 a 15 (por defecto 5) y hasta 16 bloques de profundidad (por defecto 1) |
-| `//schem save\|load\|list\|delete <nombre> [bloque]` | Guarda, carga, lista o borra esquemas en `plugins/FastAsyncWorldEditPNX/schematics/` (también `//schematic`). Al cargar, los ids que PNX no reconoce se reemplazan por `[bloque]` (por defecto `minecraft:stone`) y el comando informa cuántos reparó |
+| `//schem save\|load\|list\|delete <nombre[.schematic\|.schem]> [bloque]` | Guarda archivos `.schematic` clásicos MCEdit/WorldEdit en `plugins/FastAsyncWorldEditPNX/schematic/`; carga tanto `.schematic` como `.schem` Sponge v2/v3; lista las extensiones y borra ambos formatos (también `//schematic`). Los bloques que PNX no reconoce se reemplazan por `[bloque]` (por defecto `minecraft:stone`) y se informa cuántos reparó |
 | `//wand` | Te da una hacha de madera con nombre "Hacha FAWE": click izquierdo marca pos1, click derecho marca pos2 (no coloca ni rompe bloques) |
 | `//brush <bloque> [radio] [esfera\|cilindro\|cubo]` | Configura la brocha y te da una pala dorada "Brocha FAWE". Clic derecho sobre un bloque aplica la forma centrada justo fuera de la cara clicada. Radio de 1 a 15 (por defecto 3). Clic izquierdo no hace nada |
 | `//sphere <bloque> [radio]` | Crea una esfera centrada en tu posición (radio 1 a 15, por defecto 3) |
@@ -98,7 +98,7 @@ y deja `mavenLocal()` como primer repositorio, que ya está configurado.
   brochas, undo ni esquemas en esta versión.
 - No hay permisos: cualquier jugador puede usar los comandos.
 - Formas de la brocha: esfera (radio r), cilindro vertical (radio r, altura 2r+1) y cubo (lado 2r+1). Son las de WorldEdit solo en nombre: las formas no son idénticas.
-- Los esquemas usan un formato propio (`.fawe`, GZIP), no el `.schem` de WorldEdit: no se pueden abrir con otras herramientas. Solo guardan el id de cada bloque, no sus estados (orientación, etc.).
+- Los esquemas se guardan como `.schematic` NBT clásico MCEdit/WorldEdit y se pueden cargar desde `.schematic` o Sponge `.schem` v2/v3. El guardado clásico dispone de una tabla de equivalencias de bloques antiguos; los bloques modernos sin equivalente se sustituyen por piedra y se informa el total. El portapapeles actual solo conserva el ID del bloque: los estados (orientación, conexiones, variantes y metadatos) no se restauran al pegar.
 - Todas las operaciones se ejecutan en el hilo principal; con selecciones grandes puede haber lag.
 - El historial de `//undo` guarda copias de los bloques originales en memoria; con operaciones grandes consume bastante RAM.
 - `//fixblock` no puede mostrar el id original de un bloque no válido, porque PNX lo convierte en `BlockUnknown`
