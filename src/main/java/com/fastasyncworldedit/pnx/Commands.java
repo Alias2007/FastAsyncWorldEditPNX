@@ -40,7 +40,7 @@ public final class Commands {
                 new SchemCommand("schem"), new SchemCommand("schematic"),
                 new WandCommand(), new BrushCommand(),
                 new ShapeCommand("sphere", Brush.Shape.SPHERE), new ShapeCommand("cyl", Brush.Shape.CYLINDER),
-                new HollowCommand(), new FlipCommand(), new UpCommand(),
+                new HollowCommand(), new FlipCommand(), new UpCommand(), new SymmetryCommand(),
                 new MoveCommand(), new StackCommand(), new OverlayCommand(), new RedoCommand(),
                 new DistrCommand(), new RemoveAboveCommand(), new RemoveBelowCommand(), new DrainCommand(),
                 new NaturalizeCommand(), new FillCommand(), new GreenCommand(),
@@ -1073,6 +1073,55 @@ public final class Commands {
         }
     }
 
+    /**
+     * //symmetry &lt;norte|sur|este|oeste|off&gt;: arma un clic para fijar el centro del espejo (estilo Axion).
+     * Sin argumentos muestra el estado.
+     */
+    public static final class SymmetryCommand extends Command {
+        public SymmetryCommand() {
+            super("/symmetry", "Simetría: clic derecho en el centro para reflejar las brochas",
+                    "//symmetry <norte|sur|este|oeste|off>");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            String name = player.getName();
+            if (args.length == 0) {
+                Optional<Symmetry.Anchor> anchor = Symmetry.anchor(name);
+                Optional<Symmetry.Axis> pending = Symmetry.pending(name);
+                if (anchor.isPresent()) {
+                    Symmetry.Anchor a = anchor.get();
+                    sender.sendMessage(OK + "Simetría activa en " + a.x() + ", " + a.y() + ", " + a.z()
+                            + " (eje " + a.axis().label() + ").");
+                } else if (pending.isPresent()) {
+                    sender.sendMessage(OK + "Haz clic derecho sobre el centro (eje " + pending.get().label() + ").");
+                } else {
+                    sender.sendMessage(OK + "Simetría apagada. Uso: //symmetry <norte|sur|este|oeste|off>");
+                }
+                return true;
+            }
+            String arg = args[0].toLowerCase(Locale.ROOT);
+            if (arg.equals("off") || arg.equals("apagar")) {
+                Symmetry.clear(name);
+                sender.sendMessage(OK + "Simetría apagada.");
+                return true;
+            }
+            Optional<Symmetry.Axis> axis = Symmetry.Axis.parse(arg);
+            if (axis.isEmpty()) {
+                sendError(sender, "Dirección no válida. Usa norte, sur, este u oeste (o off).");
+                return true;
+            }
+            Symmetry.arm(name, axis.get());
+            sender.sendMessage(OK + "Haz clic derecho sobre el bloque que será el centro (eje "
+                    + axis.get().label() + ").");
+            return true;
+        }
+    }
+
     /** Ejecuta una operación que no depende de la selección y la guarda en el historial. */
     private static void applyEdit(CommandSender sender, Player player, java.util.function.Supplier<Edit> op,
             String summary) {
@@ -1217,6 +1266,7 @@ public final class Commands {
             sender.sendMessage("  //hollow - vaciar el interior de la selección");
             sender.sendMessage("  //flip <x|y|z> - reflejar la selección");
             sender.sendMessage("  //up [-f] [-g] <distancia> - subir (-f vuelo, -g cristal bajo los pies)");
+            sender.sendMessage("  //symmetry <norte|sur|este|oeste|off> - simetría: clic derecho fija el centro y las brochas se reflejan");
             sender.sendMessage("  //brush <bloque> [radio] [esfera|cilindro|cubo] - brocha (clic derecho)");
             sender.sendMessage("  //schem save|load|list|delete <nombre> - esquemas (también //schematic)");
             return true;

@@ -7,6 +7,8 @@ import org.powernukkitx.event.Listener;
 import org.powernukkitx.event.player.PlayerInteractEvent;
 import org.powernukkitx.math.BlockFace;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -17,6 +19,20 @@ public final class BrushListener implements Listener {
 
     @EventHandler
     public void onInteract(PlayerInteractEvent event) {
+        // Con //symmetry armado, el siguiente clic derecho sobre un bloque fija el centro del espejo.
+        if (event.getAction() == PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK
+                && event.getBlock() != null
+                && Symmetry.pending(event.getPlayer().getName()).isPresent()) {
+            event.setCancelled();
+            Block center = event.getBlock();
+            Symmetry.Axis axis = Symmetry.pending(event.getPlayer().getName()).get();
+            Symmetry.setAnchor(event.getPlayer().getName(), new Symmetry.Anchor(center.getLevel(),
+                    center.getFloorX(), center.getFloorY(), center.getFloorZ(), axis));
+            event.getPlayer().sendMessage("§a[FAWE] §rCentro de simetría fijado en "
+                    + center.getFloorX() + ", " + center.getFloorY() + ", " + center.getFloorZ()
+                    + " (eje " + axis.label() + ").");
+            return;
+        }
         if (!Brush.isTool(event.getItem())) {
             return;
         }
@@ -53,9 +69,18 @@ public final class BrushListener implements Listener {
         int cz = clicked.getFloorZ() + oz;
 
         try {
-            RegionEditor.Edit edit = Brush.apply(clicked.getLevel(), cx, cy, cz, settings.get(), template);
+            // Con simetría activa, la brocha también se aplica en el punto reflejado.
+            List<int[]> centers = Symmetry.centers(player.getName(), clicked.getLevel(), cx, cy, cz);
+            List<RegionEditor.Edit> edits = new ArrayList<>();
+            for (int[] c : centers) {
+                edits.add(Brush.apply(clicked.getLevel(), c[0], c[1], c[2], settings.get(), template));
+            }
+            RegionEditor.Edit edit = edits.size() == 1
+                    ? edits.get(0)
+                    : Symmetry.merge(clicked.getLevel(), edits);
             History.push(player.getName(), edit);
-            player.sendMessage("§a[FAWE] §r" + edit.changed() + " bloques con la brocha");
+            String suffix = edits.size() > 1 ? " (con simetría)" : "";
+            player.sendMessage("§a[FAWE] §r" + edit.changed() + " bloques con la brocha" + suffix);
         } catch (RuntimeException e) {
             player.sendMessage("§c[FAWE] §r" + e.getMessage());
         }
