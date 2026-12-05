@@ -284,6 +284,33 @@ public final class RegionEditor {
         return new Edit(level, region.volume(), log);
     }
 
+    /**
+     * Construye una pirámide sólida con la base en la capa cy, centrada en (cx, cz). Cada capa es un cuadrado
+     * de lado impar, y la capa de arriba tiene un solo bloque.
+     *
+     * @throws IllegalArgumentException si la pirámide es demasiado grande
+     */
+    public static Edit pyramid(Level level, int cx, int cy, int cz, int size, Block template) {
+        long volume = 0;
+        for (int layer = 0; layer < size; layer++) {
+            long side = 2L * (size - layer) - 1;
+            volume += side * side;
+        }
+        if (volume > MAX_VOLUME) {
+            throw new IllegalArgumentException("La pirámide es demasiado grande (máximo " + MAX_VOLUME + " bloques).");
+        }
+        List<Change> log = new ArrayList<>();
+        for (int layer = 0; layer < size; layer++) {
+            int half = size - 1 - layer;
+            for (int x = cx - half; x <= cx + half; x++) {
+                for (int z = cz - half; z <= cz + half; z++) {
+                    place(level, log, x, cy + layer, z, template);
+                }
+            }
+        }
+        return new Edit(level, volume, log);
+    }
+
     /** Dibuja una línea de bloques entre dos puntos. */
     public static Edit line(Level level, int x1, int y1, int z1, int x2, int y2, int z2, Block template) {
         List<int[]> points = linePoints(x1, y1, z1, x2, y2, z2);

@@ -49,6 +49,7 @@ public final class Commands {
                 new CenterCommand(), new FacesCommand(), new LineCommand(),
                 new ReplaceNearCommand(), new RotateCommand(), new FlipClipCommand(), new ClearClipboardCommand(),
                 new ExtinguishCommand(), new SnowCommand(), new SmoothCommand(),
+                new PyramidCommand(), new ThawCommand(), new ClearHistoryCommand(),
                 new FaweHelpCommand()
         };
     }
@@ -1594,6 +1595,109 @@ public final class Commands {
         }
     }
 
+    /** //pyramid &lt;bloque&gt; [tamaño]: pirámide sólida con la base en tu altura, centrada en ti. */
+    public static final class PyramidCommand extends Command {
+        public PyramidCommand() {
+            super("/pyramid", "Construye una pirámide centrada en tu posición", "//pyramid <bloque> [tamaño]");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            if (args.length < 1 || args.length > 2) {
+                sendError(sender, "Uso: //pyramid <bloque> [tamaño]");
+                return true;
+            }
+            Block template = RegionEditor.resolve(args[0]);
+            if (template == null) {
+                sendError(sender, "Bloque desconocido para PNX: " + args[0]);
+                return true;
+            }
+            int size = 5;
+            if (args.length == 2) {
+                size = parseCount(sender, args[1], 1, 30);
+                if (size < 0) {
+                    return true;
+                }
+            }
+            Level level = player.getLevel();
+            int px = player.getFloorX();
+            int py = player.getFloorY();
+            int pz = player.getFloorZ();
+            int pyramidSize = size;
+            applyEdit(sender, player, () -> RegionEditor.pyramid(level, px, py, pz, pyramidSize, template),
+                    "bloques de pirámide");
+            return true;
+        }
+    }
+
+    /** //thaw [radio]: derrite hielo a agua y quita la nieve en un cubo alrededor de tu posición. */
+    public static final class ThawCommand extends Command {
+        public ThawCommand() {
+            super("/thaw", "Derrite el hielo y quita la nieve alrededor de tu posición", "//thaw [radio]");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            int radius = 10;
+            if (args.length > 0) {
+                radius = parseCount(sender, args[0], 1, 50);
+                if (radius < 0) {
+                    return true;
+                }
+            }
+            Replace.Mask ice;
+            Replace.Mask snow;
+            Replace.BlockPattern water;
+            Replace.BlockPattern air;
+            try {
+                ice = Replace.parseMask("minecraft:ice");
+                snow = Replace.parseMask("minecraft:snow_layer");
+                water = Replace.parsePattern("minecraft:water");
+                air = Replace.parsePattern("minecraft:air");
+            } catch (IllegalArgumentException e) {
+                sendError(sender, e.getMessage());
+                return true;
+            }
+            int px = player.getFloorX();
+            int py = player.getFloorY();
+            int pz = player.getFloorZ();
+            Region near = new Region(player.getLevel(),
+                    px - radius, py - radius, pz - radius, px + radius, py + radius, pz + radius);
+            runEdit(sender, player, near, () -> {
+                RegionEditor.Edit melted = RegionEditor.replaceWith(near, ice, water);
+                RegionEditor.Edit unsnowed = RegionEditor.replaceWith(near, snow, air);
+                return Symmetry.merge(near.level(), List.of(melted, unsnowed));
+            }, "bloques descongelados");
+            return true;
+        }
+    }
+
+    /** //clearhistory: borra el historial de //undo y //redo del jugador. */
+    public static final class ClearHistoryCommand extends Command {
+        public ClearHistoryCommand() {
+            super("/clearhistory", "Borra el historial de //undo y //redo", "//clearhistory");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            History.clear(player.getName());
+            sender.sendMessage(OK + "Historial borrado.");
+            return true;
+        }
+    }
+
     /** Ejecuta una operación que no depende de la selección y la guarda en el historial. */
     private static void applyEdit(CommandSender sender, Player player, java.util.function.Supplier<Edit> op,
             String summary) {
@@ -1731,6 +1835,9 @@ public final class Commands {
             sender.sendMessage("  //extinguish [radio] - apagar fuego alrededor de ti (radio 20 por defecto)");
             sender.sendMessage("  //snow [radio] - capas de nieve sobre la superficie alrededor de ti (radio 10 por defecto)");
             sender.sendMessage("  //smooth [iteraciones] - suavizar la superficie de la selección");
+            sender.sendMessage("  //pyramid <bloque> [tamaño] - pirámide centrada en ti (tamaño 5 por defecto)");
+            sender.sendMessage("  //thaw [radio] - derretir hielo y quitar nieve alrededor de ti (radio 10 por defecto)");
+            sender.sendMessage("  //clearhistory - borrar el historial de //undo y //redo");
             sender.sendMessage("  //move <cantidad> <n|s|e|w|u|d> - mover la selección");
             sender.sendMessage("  //stack <cantidad> <n|s|e|w|u|d> - repetir la selección");
             sender.sendMessage("  //overlay <bloque> - poner un bloque sobre la superficie");

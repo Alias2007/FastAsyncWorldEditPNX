@@ -54,6 +54,12 @@ public final class History {
         return pop(REDO, player);
     }
 
+    /** Borra todo el historial de deshacer y rehacer del jugador. */
+    public static synchronized void clear(String player) {
+        UNDO.remove(player);
+        REDO.remove(player);
+    }
+
     private static Optional<RegionEditor.Edit> pop(Map<String, Deque<RegionEditor.Edit>> map, String player) {
         Deque<RegionEditor.Edit> deque = map.get(player);
         if (deque == null || deque.isEmpty()) {
