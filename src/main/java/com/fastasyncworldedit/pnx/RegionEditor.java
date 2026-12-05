@@ -174,6 +174,116 @@ public final class RegionEditor {
         return out;
     }
 
+    /**
+     * Pone una capa de nieve sobre la superficie de un cubo alrededor de (cx, cy, cz). En cada columna busca el
+     * bloque más alto sólido con aire encima y pone la capa allí. Los líquidos no reciben nieve.
+     *
+     * @throws IllegalArgumentException si el cubo es demasiado grande
+     */
+    public static Edit snow(Level level, int cx, int cy, int cz, int radius, Block snowLayer) {
+        long volume = (long) (2 * radius + 1) * (2 * radius + 1) * (2 * radius + 1);
+        if (volume > MAX_VOLUME) {
+            throw new IllegalArgumentException("El cubo es demasiado grande (máximo " + MAX_VOLUME + " bloques).");
+        }
+        List<Change> log = new ArrayList<>();
+        for (int x = cx - radius; x <= cx + radius; x++) {
+            for (int z = cz - radius; z <= cz + radius; z++) {
+                for (int y = cy + radius; y >= cy - radius; y--) {
+                    Block block = read(level, x, y, z);
+                    if (block == null || isAir(block)) {
+                        continue;
+                    }
+                    String id = block.getId();
+                    boolean liquid = id.contains("water") || id.contains("lava");
+                    if (!liquid) {
+                        place(level, log, x, y + 1, z, snowLayer);
+                    }
+                    break;
+                }
+            }
+        }
+        return new Edit(level, volume, log);
+    }
+
+    /**
+     * Suaviza la superficie de la región. Promedia la altura de cada columna con sus vecinos (3x3) durante
+     * {@code iterations} pasadas. Las columnas que suben reciben el bloque superior que tenían, o {@code fill}
+     * si no tenían ninguno; las que bajan se vacían con {@code air}.
+     */
+    public static Edit smooth(Region region, int iterations, Block fill, Block air) {
+        checkVolume(region);
+        Level level = region.level();
+        int sx = region.maxX() - region.minX() + 1;
+        int sz = region.maxZ() - region.minZ() + 1;
+        int minY = region.minY();
+        int maxY = region.maxY();
+
+        int[][] original = new int[sx][sz];
+        Block[][] topBlock = new Block[sx][sz];
+        for (int x = 0; x < sx; x++) {
+            for (int z = 0; z < sz; z++) {
+                int height = minY - 1;
+                for (int y = maxY; y >= minY; y--) {
+                    Block b = read(level, region.minX() + x, y, region.minZ() + z);
+                    if (b != null && !isAir(b)) {
+                        height = y;
+                        topBlock[x][z] = b.clone();
+                        break;
+                    }
+                }
+                original[x][z] = height;
+            }
+        }
+
+        int[][] heights = new int[sx][sz];
+        for (int x = 0; x < sx; x++) {
+            heights[x] = original[x].clone();
+        }
+        for (int pass = 0; pass < iterations; pass++) {
+            int[][] next = new int[sx][sz];
+            for (int x = 0; x < sx; x++) {
+                for (int z = 0; z < sz; z++) {
+                    int sum = 0;
+                    int count = 0;
+                    for (int dx = -1; dx <= 1; dx++) {
+                        for (int dz = -1; dz <= 1; dz++) {
+                            int nx = x + dx;
+                            int nz = z + dz;
+                            if (nx >= 0 && nx < sx && nz >= 0 && nz < sz) {
+                                sum += heights[nx][nz];
+                                count++;
+                            }
+                        }
+                    }
+                    int avg = (int) Math.round((double) sum / count);
+                    next[x][z] = Math.max(minY - 1, Math.min(maxY, avg));
+                }
+            }
+            heights = next;
+        }
+
+        List<Change> log = new ArrayList<>();
+        for (int x = 0; x < sx; x++) {
+            for (int z = 0; z < sz; z++) {
+                int wx = region.minX() + x;
+                int wz = region.minZ() + z;
+                int old = original[x][z];
+                int nh = heights[x][z];
+                if (nh > old) {
+                    Block surface = topBlock[x][z] != null ? topBlock[x][z] : fill;
+                    for (int y = old + 1; y <= nh; y++) {
+                        place(level, log, wx, y, wz, surface);
+                    }
+                } else if (nh < old) {
+                    for (int y = nh + 1; y <= old; y++) {
+                        place(level, log, wx, y, wz, air);
+                    }
+                }
+            }
+        }
+        return new Edit(level, region.volume(), log);
+    }
+
     /** Dibuja una línea de bloques entre dos puntos. */
     public static Edit line(Level level, int x1, int y1, int z1, int x2, int y2, int z2, Block template) {
         List<int[]> points = linePoints(x1, y1, z1, x2, y2, z2);

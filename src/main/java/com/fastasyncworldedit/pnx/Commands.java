@@ -8,6 +8,7 @@ import org.powernukkitx.block.Block;
 import org.powernukkitx.command.Command;
 import org.powernukkitx.command.CommandSender;
 import org.powernukkitx.item.Item;
+import org.powernukkitx.level.Level;
 import org.powernukkitx.math.Vector3;
 
 import java.io.File;
@@ -47,6 +48,7 @@ public final class Commands {
                 new ExpandCommand(false), new ExpandCommand(true), new ShiftCommand(), new DeselCommand(),
                 new CenterCommand(), new FacesCommand(), new LineCommand(),
                 new ReplaceNearCommand(), new RotateCommand(), new FlipClipCommand(), new ClearClipboardCommand(),
+                new ExtinguishCommand(), new SnowCommand(), new SmoothCommand(),
                 new FaweHelpCommand()
         };
     }
@@ -1481,6 +1483,117 @@ public final class Commands {
         }
     }
 
+    /** //extinguish [radio]: quita fuego y fuego de alma en un cubo alrededor de tu posición. */
+    public static final class ExtinguishCommand extends Command {
+        public ExtinguishCommand() {
+            super("/extinguish", "Apaga el fuego en un cubo alrededor de tu posición", "//extinguish [radio]");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            int radius = 20;
+            if (args.length > 0) {
+                radius = parseCount(sender, args[0], 1, 50);
+                if (radius < 0) {
+                    return true;
+                }
+            }
+            Replace.Mask mask;
+            Replace.BlockPattern pattern;
+            try {
+                mask = Replace.parseMask("minecraft:fire,minecraft:soul_fire");
+                pattern = Replace.parsePattern("minecraft:air");
+            } catch (IllegalArgumentException e) {
+                sendError(sender, e.getMessage());
+                return true;
+            }
+            int px = player.getFloorX();
+            int py = player.getFloorY();
+            int pz = player.getFloorZ();
+            Region near = new Region(player.getLevel(),
+                    px - radius, py - radius, pz - radius, px + radius, py + radius, pz + radius);
+            runEdit(sender, player, near, () -> RegionEditor.replaceWith(near, mask, pattern),
+                    "bloques de fuego apagados");
+            return true;
+        }
+    }
+
+    /** //snow [radio]: pone capas de nieve sobre la superficie alrededor de tu posición. */
+    public static final class SnowCommand extends Command {
+        public SnowCommand() {
+            super("/snow", "Pone capas de nieve sobre la superficie alrededor de tu posición", "//snow [radio]");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            int radius = 10;
+            if (args.length > 0) {
+                radius = parseCount(sender, args[0], 1, 30);
+                if (radius < 0) {
+                    return true;
+                }
+            }
+            Block snowLayer = RegionEditor.resolve("minecraft:snow_layer");
+            if (snowLayer == null) {
+                sendError(sender, "No se encontró el bloque minecraft:snow_layer en PNX.");
+                return true;
+            }
+            Level level = player.getLevel();
+            int px = player.getFloorX();
+            int py = player.getFloorY();
+            int pz = player.getFloorZ();
+            int snowRadius = radius;
+            applyEdit(sender, player, () -> RegionEditor.snow(level, px, py, pz, snowRadius, snowLayer),
+                    "capas de nieve puestas");
+            return true;
+        }
+    }
+
+    /** //smooth [iteraciones]: suaviza la superficie de la selección. */
+    public static final class SmoothCommand extends Command {
+        public SmoothCommand() {
+            super("/smooth", "Suaviza la superficie de la selección", "//smooth [iteraciones]");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            int iterations = 1;
+            if (args.length > 0) {
+                iterations = parseCount(sender, args[0], 1, 10);
+                if (iterations < 0) {
+                    return true;
+                }
+            }
+            Optional<Region> region = requireRegion(sender, player);
+            if (region.isEmpty()) {
+                return true;
+            }
+            Block fill = RegionEditor.resolve(RegionEditor.DEFAULT_FIX_BLOCK);
+            Block air = RegionEditor.resolve(RegionEditor.AIR);
+            if (fill == null || air == null) {
+                sendError(sender, "No se encontraron los bloques base de PNX para suavizar.");
+                return true;
+            }
+            Region r = region.get();
+            int passes = iterations;
+            runEdit(sender, player, r, () -> RegionEditor.smooth(r, passes, fill, air),
+                    "columnas suavizadas (" + passes + " pasadas)");
+            return true;
+        }
+    }
+
     /** Ejecuta una operación que no depende de la selección y la guarda en el historial. */
     private static void applyEdit(CommandSender sender, Player player, java.util.function.Supplier<Edit> op,
             String summary) {
@@ -1615,6 +1728,9 @@ public final class Commands {
             sender.sendMessage("  //rotate <90|180|270> - girar el portapapeles");
             sender.sendMessage("  //flipclip <x|y|z> - voltear el portapapeles");
             sender.sendMessage("  //clearclipboard - borrar el portapapeles");
+            sender.sendMessage("  //extinguish [radio] - apagar fuego alrededor de ti (radio 20 por defecto)");
+            sender.sendMessage("  //snow [radio] - capas de nieve sobre la superficie alrededor de ti (radio 10 por defecto)");
+            sender.sendMessage("  //smooth [iteraciones] - suavizar la superficie de la selección");
             sender.sendMessage("  //move <cantidad> <n|s|e|w|u|d> - mover la selección");
             sender.sendMessage("  //stack <cantidad> <n|s|e|w|u|d> - repetir la selección");
             sender.sendMessage("  //overlay <bloque> - poner un bloque sobre la superficie");

@@ -20,6 +20,9 @@ Plugin inicial de edición de mundo para PowerNukkitX (rama master, API `3.0.6`)
 | `//undo [n]` | Deshace la última operación, o las `n` últimas (hasta 20 por jugador) |
 | `//redo [n]` | Rehace la última operación deshecha, o las `n` últimas. Una operación nueva borra lo que se podía rehacer |
 | `//replacenear <radio> [de] <a>` | Reemplaza bloques en un cubo alrededor de tu posición (radio 1 a 50) |
+| `//extinguish [radio]` | Quita el fuego y el fuego de alma en un cubo alrededor de tu posición (radio 20 por defecto, máximo 50) |
+| `//snow [radio]` | Pone una capa de nieve sobre la superficie más alta de cada columna en un cubo alrededor de ti (radio 10 por defecto, máximo 30). No cubre agua ni lava |
+| `//smooth [iteraciones]` | Suaviza la superficie de la selección promediando la altura de cada columna con sus vecinos (1 a 10 pasadas). Las columnas que suben reciben el bloque superior que tenían |
 | `//move <cantidad> <n\|s\|e\|w\|u\|d>` | Mueve la selección hasta 256 bloques en una dirección y deja aire donde estaba |
 | `//stack <cantidad> <n\|s\|e\|w\|u\|d>` | Repite la selección a continuación en una dirección (hasta 64 veces) |
 | `//overlay <bloque>` | Pone un bloque encima de la superficie de cada columna de la selección, si el hueco está libre |
