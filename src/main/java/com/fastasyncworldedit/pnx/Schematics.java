@@ -107,6 +107,8 @@ public final class Schematics {
         root.put("Length", (short) clip.sizeZ());
         root.put("Blocks", blocks);
         root.put("Data", data);
+        root.put("Entities", new NbtIO.NbtList(10, List.of()));
+        root.put("TileEntities", new NbtIO.NbtList(10, List.of()));
         root.put("WEOffsetX", clip.offX());
         root.put("WEOffsetY", clip.offY());
         root.put("WEOffsetZ", clip.offZ());
@@ -211,11 +213,19 @@ public final class Schematics {
             throw new IOException("paleta Sponge vacía o demasiado grande");
         }
 
-        String[] ids = new String[palette.size()];
+        int maxPaletteIndex = -1;
+        for (Object paletteValue : palette.values()) {
+            int paletteIndex = number(paletteValue, "índice de Palette");
+            if (paletteIndex < 0 || paletteIndex >= MAX_PALETTE) {
+                throw new IOException("índice de Palette fuera de rango: " + paletteIndex);
+            }
+            maxPaletteIndex = Math.max(maxPaletteIndex, paletteIndex);
+        }
+        String[] ids = new String[maxPaletteIndex + 1];
         for (Map.Entry<String, Object> entry : palette.entrySet()) {
             int paletteIndex = number(entry.getValue(), "índice de Palette");
-            if (paletteIndex < 0 || paletteIndex >= ids.length || ids[paletteIndex] != null) {
-                throw new IOException("índice de Palette inválido o duplicado: " + paletteIndex);
+            if (ids[paletteIndex] != null) {
+                throw new IOException("índice de Palette duplicado: " + paletteIndex);
             }
             ids[paletteIndex] = normalizeBlockState(entry.getKey());
         }
