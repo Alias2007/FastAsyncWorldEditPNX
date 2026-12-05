@@ -2175,7 +2175,8 @@ public final class Commands {
 
     /** //schem y //schematic: save, load, list, delete. */
     public static final class SchemCommand extends Command {
-        private static final String USAGE = "//%s <save|load|list|delete> [nombre] [bloque_reparacion]";
+        private static final String USAGE =
+                "//%s <save|load|list|delete> [nombre[.schematic|.schem]] [bloque_reparacion]";
 
         public SchemCommand(String name) {
             super("/" + name, "Guarda, carga, lista y borra esquemas", String.format(USAGE, name));
@@ -2207,18 +2208,35 @@ public final class Commands {
                             sendError(sender, "El portapapeles está vacío. Usa //copy o //cut primero.");
                             return true;
                         }
-                        Schematics.save(Schematics.file(dataFolder, name), clip.get());
-                        sender.sendMessage(OK + "Esquema '" + name + "' guardado ("
-                                + fmt(clip.get().volume()) + " bloques)");
+                        Schematics.SaveResult result = Schematics.save(Schematics.file(dataFolder, name), clip.get());
+                        sender.sendMessage(OK + "Esquema '" + name + ".schematic' guardado ("
+                                + fmt(clip.get().volume()) + " bloques).");
+                        if (result.replacedWithStone() > 0) {
+                            sendError(sender, fmt(result.replacedWithStone())
+                                    + " bloques no tienen equivalente en el formato clásico y se guardaron como piedra.");
+                        }
+                        sender.sendMessage(OK + "Aviso: el formato clásico no conserva orientación ni estados de bloque.");
                     }
                     case "load" -> {
                         String name = requireName(sender, args);
                         if (name == null) {
                             return true;
                         }
-                        Path file = Schematics.file(dataFolder, name);
-                        if (!Files.exists(file)) {
-                            sendError(sender, "No existe el esquema '" + name + "'.");
+                        String requested = args[1].toLowerCase(Locale.ROOT);
+                        Path classic = Schematics.file(dataFolder, name);
+                        Path sponge = Schematics.spongeFile(dataFolder, name);
+                        Path file;
+                        if (requested.endsWith(Schematics.SPONGE_EXTENSION)) {
+                            file = sponge;
+                        } else if (requested.endsWith(Schematics.EXTENSION)) {
+                            file = classic;
+                        } else if (Files.exists(classic)) {
+                            file = classic;
+                        } else {
+                            file = sponge;
+                        }
+                        if (!Files.isRegularFile(file)) {
+                            sendError(sender, "No existe el esquema '" + args[1] + "' en schematic/.");
                             return true;
                         }
                         String fixInput = args.length > 2 ? args[2] : RegionEditor.DEFAULT_FIX_BLOCK;
@@ -2229,12 +2247,16 @@ public final class Commands {
                         }
                         Schematics.LoadResult result = Schematics.load(file, fix);
                         Clipboard.set(player.getName(), result.clip());
-                        sender.sendMessage(OK + "Esquema '" + name + "' cargado en el portapapeles ("
+                        sender.sendMessage(OK + "Esquema '" + file.getFileName() + "' cargado desde "
+                                + result.format() + " en el portapapeles ("
                                 + fmt(result.clip().volume()) + " bloques). Usa //paste para pegarlo.");
+                        sender.sendMessage(OK + "Aviso: los estados de bloque (orientación, variantes y conexiones) "
+                                + "no se pueden restaurar con el portapapeles actual.");
                         if (result.repaired() > 0) {
                             String ids = String.join(", ", result.unknownIds().stream().limit(10).toList());
-                            sendError(sender, "Reparados " + fmt(result.repaired()) + " bloques con id no válido por "
-                                    + fixInput + " (ids: " + ids + (result.unknownIds().size() > 10 ? ", ..." : "") + ")");
+                            sendError(sender, "Reparados " + fmt(result.repaired()) + " bloques desconocidos por "
+                                    + fixInput + " (ids: " + ids
+                                    + (result.unknownIds().size() > 10 ? ", ..." : "") + ")");
                         }
                     }
                     case "delete" -> {
@@ -2242,8 +2264,9 @@ public final class Commands {
                         if (name == null) {
                             return true;
                         }
-                        boolean deleted = Files.deleteIfExists(Schematics.file(dataFolder, name));
-                        sender.sendMessage(deleted
+                        boolean classicDeleted = Files.deleteIfExists(Schematics.file(dataFolder, name));
+                        boolean spongeDeleted = Files.deleteIfExists(Schematics.spongeFile(dataFolder, name));
+                        sender.sendMessage(classicDeleted || spongeDeleted
                                 ? OK + "Esquema '" + name + "' borrado."
                                 : ERR + "No existe el esquema '" + name + "'.");
                     }
@@ -2255,17 +2278,24 @@ public final class Commands {
             return true;
         }
 
-        /** @return el nombre (args[1]) si es válido; si no, envía el error y devuelve null. */
+        /** Acepta un nombre con o sin extensión, pero evita rutas fuera de schematic/. */
         private static String requireName(CommandSender sender, String[] args) {
             if (args.length < 2) {
                 sendError(sender, "Falta el nombre del esquema.");
                 return null;
             }
-            if (!Schematics.isValidName(args[1])) {
+            String name = args[1];
+            String lower = name.toLowerCase(Locale.ROOT);
+            if (lower.endsWith(Schematics.EXTENSION)) {
+                name = name.substring(0, name.length() - Schematics.EXTENSION.length());
+            } else if (lower.endsWith(Schematics.SPONGE_EXTENSION)) {
+                name = name.substring(0, name.length() - Schematics.SPONGE_EXTENSION.length());
+            }
+            if (!Schematics.isValidName(name)) {
                 sendError(sender, "Nombre inválido: usa solo letras, números, '_' o '-' (máximo 64).");
                 return null;
             }
-            return args[1];
+            return name;
         }
     }
 
