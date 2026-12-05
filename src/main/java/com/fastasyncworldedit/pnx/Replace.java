@@ -77,6 +77,11 @@ public final class Replace {
         }
     }
 
+    /** Máscara de una lista de ids canónicos ya validados. */
+    public static Mask maskOf(Set<String> canonicalIds) {
+        return new Mask(canonicalIds, false, false);
+    }
+
     public static Mask parseMask(String spec) {
         String s = spec.trim();
         boolean negate = s.startsWith("!");

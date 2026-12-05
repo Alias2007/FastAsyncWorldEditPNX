@@ -41,6 +41,7 @@ public final class Commands {
                 new ShapeCommand("sphere", Brush.Shape.SPHERE), new ShapeCommand("cyl", Brush.Shape.CYLINDER),
                 new HollowCommand(), new FlipCommand(),
                 new MoveCommand(), new StackCommand(), new OverlayCommand(), new RedoCommand(),
+                new DistrCommand(), new RemoveAboveCommand(), new RemoveBelowCommand(), new DrainCommand(),
                 new FaweHelpCommand()
         };
     }
@@ -646,6 +647,141 @@ public final class Commands {
         }
     }
 
+    // ---------- análisis y limpieza ----------
+
+    /** //distr: cuenta los bloques de la selección por tipo. */
+    public static final class DistrCommand extends Command {
+        public DistrCommand() {
+            super("/distr", "Cuenta los tipos de bloque de la selección", "//distr");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            Optional<Region> region = requireRegion(sender, player);
+            if (region.isEmpty()) {
+                return true;
+            }
+            try {
+                java.util.Map<String, Long> counts = RegionEditor.distribution(region.get());
+                long total = region.get().volume();
+                sender.sendMessage(OK + "Distribución de " + fmt(total) + " bloques (" + counts.size() + " tipos):");
+                int shown = 0;
+                for (java.util.Map.Entry<String, Long> e : counts.entrySet()) {
+                    if (shown++ == 10) {
+                        sender.sendMessage("  ... y " + (counts.size() - 10) + " tipos más");
+                        break;
+                    }
+                    double pct = 100.0 * e.getValue() / total;
+                    sender.sendMessage(String.format(Locale.ROOT, "  %s: %s (%.1f%%)", e.getKey(), fmt(e.getValue()), pct));
+                }
+            } catch (IllegalArgumentException e) {
+                sendError(sender, e.getMessage());
+            }
+            return true;
+        }
+    }
+
+    /** //removeabove <capas>: borra capas de bloques justo encima de la selección. */
+    public static final class RemoveAboveCommand extends Command {
+        public RemoveAboveCommand() {
+            super("/removeabove", "Borra capas de bloques encima de la selección", "//removeabove <capas>");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            return removeLayers(sender, args, true);
+        }
+    }
+
+    /** //removebelow <capas>: borra capas de bloques justo debajo de la selección. */
+    public static final class RemoveBelowCommand extends Command {
+        public RemoveBelowCommand() {
+            super("/removebelow", "Borra capas de bloques debajo de la selección", "//removebelow <capas>");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            return removeLayers(sender, args, false);
+        }
+    }
+
+    private static boolean removeLayers(CommandSender sender, String[] args, boolean above) {
+        Player player = requirePlayer(sender);
+        if (player == null) {
+            return true;
+        }
+        String name = above ? "removeabove" : "removebelow";
+        if (args.length != 1) {
+            sendError(sender, "Uso: //" + name + " <capas>");
+            return true;
+        }
+        int layers = parseCount(sender, args[0], 1, 64);
+        if (layers < 0) {
+            return true;
+        }
+        Optional<Region> region = requireRegion(sender, player);
+        if (region.isEmpty()) {
+            return true;
+        }
+        Block air = RegionEditor.resolve(RegionEditor.AIR);
+        if (above) {
+            runEdit(sender, player, region.get(), () -> RegionEditor.removeAbove(region.get(), layers, air),
+                    "bloques borrados en " + layers + " capas encima");
+        } else {
+            runEdit(sender, player, region.get(), () -> RegionEditor.removeBelow(region.get(), layers, air),
+                    "bloques borrados en " + layers + " capas debajo");
+        }
+        return true;
+    }
+
+    /** //drain [radio]: quita agua y lava en un cubo centrado en tu posición. */
+    public static final class DrainCommand extends Command {
+        public DrainCommand() {
+            super("/drain", "Quita agua y lava alrededor de tu posición", "//drain [radio]");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            int radius = Brush.DEFAULT_RADIUS;
+            if (args.length > 0) {
+                radius = parseCount(sender, args[0], 1, Brush.MAX_RADIUS);
+                if (radius < 0) {
+                    return true;
+                }
+            }
+            java.util.Set<String> fluids = new java.util.HashSet<>();
+            for (String fluid : new String[]{"minecraft:water", "minecraft:flowing_water",
+                    "minecraft:lava", "minecraft:flowing_lava"}) {
+                String canonical = RegionEditor.canonicalId(fluid);
+                if (canonical != null) {
+                    fluids.add(canonical);
+                }
+            }
+            if (fluids.isEmpty()) {
+                sendError(sender, "PNX no tiene ids de agua o lava registrados.");
+                return true;
+            }
+            int px = player.getFloorX();
+            int py = player.getFloorY();
+            int pz = player.getFloorZ();
+            Region cube = new Region(player.getLevel(), px - radius, py - radius, pz - radius,
+                    px + radius, py + radius, pz + radius);
+            Replace.Mask mask = Replace.maskOf(fluids);
+            Replace.BlockPattern air = Replace.parsePattern(RegionEditor.AIR);
+            runEdit(sender, player, cube, () -> RegionEditor.replaceWith(cube, mask, air),
+                    "bloques de agua o lava quitados");
+            return true;
+        }
+    }
+
     // ---------- formas y transformaciones ----------
 
     /** Aplica una forma centrada en tu posición (//sphere y //cyl). */
@@ -880,6 +1016,9 @@ public final class Commands {
             sender.sendMessage("  //move <cantidad> <n|s|e|w|u|d> - mover la selección");
             sender.sendMessage("  //stack <cantidad> <n|s|e|w|u|d> - repetir la selección");
             sender.sendMessage("  //overlay <bloque> - poner un bloque sobre la superficie");
+            sender.sendMessage("  //distr - tipos de bloque de la selección");
+            sender.sendMessage("  //removeabove|removebelow <capas> - borrar capas encima o debajo");
+            sender.sendMessage("  //drain [radio] - quitar agua y lava alrededor");
             sender.sendMessage("  //wand - hacha de selección (click izquierdo = pos1, derecho = pos2)");
             sender.sendMessage("  //sphere, //cyl <bloque> [radio] - esfera o cilindro en tu posición");
             sender.sendMessage("  //hollow - vaciar el interior de la selección");

@@ -194,6 +194,45 @@ public final class RegionEditor {
     }
 
     /**
+     * Cuenta los bloques de la región por id, de más a menos frecuente.
+     * Las celdas ilegibles se cuentan como "(ilegible)".
+     */
+    public static java.util.LinkedHashMap<String, Long> distribution(Region region) {
+        checkVolume(region);
+        Level level = region.level();
+        java.util.Map<String, Long> counts = new java.util.HashMap<>();
+        for (int x = region.minX(); x <= region.maxX(); x++) {
+            for (int y = region.minY(); y <= region.maxY(); y++) {
+                for (int z = region.minZ(); z <= region.maxZ(); z++) {
+                    Block b = read(level, x, y, z);
+                    String key = b == null || b instanceof BlockUnknown ? "(ilegible)" : b.getId();
+                    counts.merge(key, 1L, Long::sum);
+                }
+            }
+        }
+        java.util.LinkedHashMap<String, Long> sorted = new java.util.LinkedHashMap<>();
+        counts.entrySet().stream()
+                .sorted(java.util.Map.Entry.<String, Long>comparingByValue().reversed()
+                        .thenComparing(java.util.Map.Entry.comparingByKey()))
+                .forEach(e -> sorted.put(e.getKey(), e.getValue()));
+        return sorted;
+    }
+
+    /** Borra {@code layers} capas de bloques justo encima de la región (solo sus columnas). */
+    public static Edit removeAbove(Region region, int layers, Block air) {
+        Region target = new Region(region.level(), region.minX(), region.maxY() + 1, region.minZ(),
+                region.maxX(), region.maxY() + layers, region.maxZ());
+        return fill(target, air);
+    }
+
+    /** Borra {@code layers} capas de bloques justo debajo de la región (solo sus columnas). */
+    public static Edit removeBelow(Region region, int layers, Block air) {
+        Region target = new Region(region.level(), region.minX(), region.minY() - layers, region.minZ(),
+                region.maxX(), region.minY() - 1, region.maxZ());
+        return fill(target, air);
+    }
+
+    /**
      * Restaura los bloques anteriores de una operación y devuelve la operación inversa
      * (con lo que había antes de restaurar), para poder rehacerla.
      */
