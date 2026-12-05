@@ -12,7 +12,7 @@ import java.util.Optional;
 
 /**
  * Comandos del plugin. Mensajes en español.
- * Todos se registran con el prefijo "fawe" (por ejemplo, /fawe:set si otro plugin usa el mismo nombre).
+ * Los comandos se registran con el prefijo "fawe". Su nombre empieza por "/", porque el servidor quita una "/" del mensaje (//set llega como /set).
  */
 public final class Commands {
 
@@ -75,7 +75,7 @@ public final class Commands {
 
     public static final class Pos1Command extends Command {
         public Pos1Command() {
-            super("pos1", "Marca la posición 1 en tu posición actual", "/pos1");
+            super("/pos1", "Marca la posición 1 en tu posición actual", "//pos1");
         }
 
         @Override
@@ -93,7 +93,7 @@ public final class Commands {
 
     public static final class Pos2Command extends Command {
         public Pos2Command() {
-            super("pos2", "Marca la posición 2 en tu posición actual", "/pos2");
+            super("/pos2", "Marca la posición 2 en tu posición actual", "//pos2");
         }
 
         @Override
@@ -111,7 +111,7 @@ public final class Commands {
 
     public static final class SizeCommand extends Command {
         public SizeCommand() {
-            super("size", "Muestra el tamaño y el volumen de la selección", "/size");
+            super("/size", "Muestra el tamaño y el volumen de la selección", "//size");
         }
 
         @Override
@@ -135,7 +135,7 @@ public final class Commands {
 
     public static final class SetCommand extends Command {
         public SetCommand() {
-            super("set", "Rellena la selección con un bloque", "/set <bloque>");
+            super("/set", "Rellena la selección con un bloque", "//set <bloque>");
         }
 
         @Override
@@ -145,7 +145,7 @@ public final class Commands {
                 return true;
             }
             if (args.length < 1) {
-                sendError(sender, "Uso: /set <bloque>");
+                sendError(sender, "Uso: //set <bloque>");
                 return true;
             }
             Block template = RegionEditor.resolve(args[0]);
@@ -165,7 +165,7 @@ public final class Commands {
 
     public static final class ReplaceCommand extends Command {
         public ReplaceCommand() {
-            super("replace", "Reemplaza un bloque por otro en la selección", "/replace <de> <a>");
+            super("/replace", "Reemplaza un bloque por otro en la selección", "//replace <de> <a>");
         }
 
         @Override
@@ -175,7 +175,7 @@ public final class Commands {
                 return true;
             }
             if (args.length < 2) {
-                sendError(sender, "Uso: /replace <de> <a>");
+                sendError(sender, "Uso: //replace <de> <a>");
                 return true;
             }
             String from = RegionEditor.canonicalId(args[0]);
@@ -200,7 +200,7 @@ public final class Commands {
 
     public static final class WallsCommand extends Command {
         public WallsCommand() {
-            super("walls", "Construye las paredes laterales de la selección", "/walls <bloque>");
+            super("/walls", "Construye las paredes laterales de la selección", "//walls <bloque>");
         }
 
         @Override
@@ -210,7 +210,7 @@ public final class Commands {
                 return true;
             }
             if (args.length < 1) {
-                sendError(sender, "Uso: /walls <bloque>");
+                sendError(sender, "Uso: //walls <bloque>");
                 return true;
             }
             Block template = RegionEditor.resolve(args[0]);
@@ -230,7 +230,7 @@ public final class Commands {
 
     public static final class CountCommand extends Command {
         public CountCommand() {
-            super("count", "Cuenta los bloques de un tipo en la selección", "/count <bloque>");
+            super("/count", "Cuenta los bloques de un tipo en la selección", "//count <bloque>");
         }
 
         @Override
@@ -240,7 +240,7 @@ public final class Commands {
                 return true;
             }
             if (args.length < 1) {
-                sendError(sender, "Uso: /count <bloque>");
+                sendError(sender, "Uso: //count <bloque>");
                 return true;
             }
             String id = RegionEditor.canonicalId(args[0]);
@@ -263,8 +263,8 @@ public final class Commands {
 
     public static final class FixBlockCommand extends Command {
         public FixBlockCommand() {
-            super("fixblock", "Reemplaza bloques con id no válido o bugueados en la selección",
-                    "/fixblock [bloque]");
+            super("/fixblock", "Reemplaza bloques con id no válido o bugueados en la selección",
+                    "//fixblock [bloque]");
         }
 
         @Override
@@ -293,7 +293,7 @@ public final class Commands {
 
     public static final class CopyCommand extends Command {
         public CopyCommand() {
-            super("copy", "Copia la selección al portapapeles", "/copy");
+            super("/copy", "Copia la selección al portapapeles", "//copy");
         }
 
         @Override
@@ -320,7 +320,7 @@ public final class Commands {
 
     public static final class CutCommand extends Command {
         public CutCommand() {
-            super("cut", "Copia la selección al portapapeles y la borra", "/cut");
+            super("/cut", "Copia la selección al portapapeles y la borra", "//cut");
         }
 
         @Override
@@ -348,7 +348,7 @@ public final class Commands {
 
     public static final class PasteCommand extends Command {
         public PasteCommand() {
-            super("paste", "Pega el portapapeles en tu posición actual", "/paste");
+            super("/paste", "Pega el portapapeles en tu posición actual", "//paste");
         }
 
         @Override
@@ -376,7 +376,7 @@ public final class Commands {
 
     public static final class UndoCommand extends Command {
         public UndoCommand() {
-            super("undo", "Deshace la última operación", "/undo");
+            super("/undo", "Deshace la última operación", "//undo");
         }
 
         @Override
@@ -400,21 +400,21 @@ public final class Commands {
 
     public static final class FaweHelpCommand extends Command {
         public FaweHelpCommand() {
-            super("fawehelp", "Lista los comandos de FastAsyncWorldEdit-PNX", "/fawehelp");
+            super("/fawehelp", "Lista los comandos de FastAsyncWorldEdit-PNX", "//fawehelp");
         }
 
         @Override
         public boolean execute(CommandSender sender, String commandLabel, String[] args) {
             sender.sendMessage(OK + "Comandos disponibles:");
-            sender.sendMessage("  /pos1, /pos2 - marcar la selección");
-            sender.sendMessage("  /size - tamaño de la selección");
-            sender.sendMessage("  /set <bloque> - rellenar la selección");
-            sender.sendMessage("  /replace <de> <a> - reemplazar un bloque");
-            sender.sendMessage("  /walls <bloque> - paredes laterales");
-            sender.sendMessage("  /count <bloque> - contar bloques");
-            sender.sendMessage("  /fixblock [bloque] - reparar bloques con id no válido");
-            sender.sendMessage("  /copy, /cut, /paste - portapapeles");
-            sender.sendMessage("  /undo - deshacer la última operación");
+            sender.sendMessage("  //pos1, //pos2 - marcar la selección");
+            sender.sendMessage("  //size - tamaño de la selección");
+            sender.sendMessage("  //set <bloque> - rellenar la selección");
+            sender.sendMessage("  //replace <de> <a> - reemplazar un bloque");
+            sender.sendMessage("  //walls <bloque> - paredes laterales");
+            sender.sendMessage("  //count <bloque> - contar bloques");
+            sender.sendMessage("  //fixblock [bloque] - reparar bloques con id no válido");
+            sender.sendMessage("  //copy, //cut, //paste - portapapeles");
+            sender.sendMessage("  //undo - deshacer la última operación");
             return true;
         }
     }
