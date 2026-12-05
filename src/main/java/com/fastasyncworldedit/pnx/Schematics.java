@@ -31,6 +31,10 @@ public final class Schematics {
     private static final String FOLDER = "schematic";
     private static final int MAX_PALETTE = 65_536;
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9_-]{1,64}");
+    private static final String[] LEGACY_COLORS = {
+            "white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray",
+            "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"
+    };
     private static final Map<Integer, String> LEGACY_TO_MODERN = createLegacyMap();
     private static final Map<String, Integer> MODERN_TO_LEGACY = createReverseLegacyMap();
 
@@ -91,11 +95,15 @@ public final class Schematics {
                 for (int x = 0; x < clip.sizeX(); x++) {
                     Block block = clip.blocks()[(x * clip.sizeY() + y) * clip.sizeZ() + z];
                     int legacyId = block == null ? 0 : toLegacyId(block.getId());
+                    int legacyData = block == null ? 0 : toLegacyData(block.getId());
                     if (block != null && legacyId < 0) {
                         legacyId = 1;
+                        legacyData = 0;
                         replaced++;
                     }
-                    blocks[index++] = (byte) (legacyId & 0xff);
+                    blocks[index] = (byte) (legacyId & 0xff);
+                    data[index] = (byte) (legacyData & 0xff);
+                    index++;
                 }
             }
         }
@@ -166,6 +174,7 @@ public final class Schematics {
         if (source.length < volume) {
             throw new IOException("el array Blocks está incompleto: " + source.length + " de " + volume);
         }
+        byte[] blockData = root.get("Data") instanceof byte[] bytes ? bytes : new byte[0];
         byte[] addBlocks = root.get("AddBlocks") instanceof byte[] bytes ? bytes : null;
         int offX = optionalNumber(root.get("WEOffsetX"), 0);
         int offY = optionalNumber(root.get("WEOffsetY"), 0);
@@ -184,7 +193,8 @@ public final class Schematics {
                         int high = (index & 1) == 0 ? packed & 0x0f : (packed >>> 4) & 0x0f;
                         id |= high << 8;
                     }
-                    String modernId = LEGACY_TO_MODERN.get(id);
+                    int metadata = index < blockData.length ? blockData[index] & 0x0f : 0;
+                    String modernId = legacyToModern(id, metadata);
                     Block resolved = modernId == null ? null : RegionEditor.resolve(modernId);
                     if (resolved == null) {
                         String unknownId = "legacy:" + id;
@@ -356,11 +366,145 @@ public final class Schematics {
     }
 
     private static int toLegacyId(String blockId) {
-        String canonical = blockId.toLowerCase(Locale.ROOT);
-        if (canonical.startsWith("minecraft:")) {
-            canonical = canonical.substring("minecraft:".length());
+        String id = canonicalBlockId(blockId);
+        int color = colorIndex(id);
+        if (color >= 0) {
+            if (id.endsWith("_wool")) return 35;
+            if (id.endsWith("_stained_glass")) return 95;
+            if (id.endsWith("_terracotta")) return 159;
+            if (id.endsWith("_stained_glass_pane")) return 160;
+            if (id.endsWith("_carpet")) return 171;
+            if (id.endsWith("_concrete")) return 251;
+            if (id.endsWith("_concrete_powder")) return 252;
+            if (id.endsWith("_shulker_box")) return 219 + color;
         }
-        return MODERN_TO_LEGACY.getOrDefault(canonical, -1);
+        if (id.equals("spruce_planks") || id.equals("birch_planks") || id.equals("jungle_planks")
+                || id.equals("acacia_planks") || id.equals("dark_oak_planks")) return 5;
+        if (id.equals("spruce_log") || id.equals("birch_log") || id.equals("jungle_log")) return 17;
+        if (id.equals("acacia_log") || id.equals("dark_oak_log")) return 162;
+        if (id.equals("spruce_leaves") || id.equals("birch_leaves") || id.equals("jungle_leaves")) return 18;
+        if (id.equals("acacia_leaves") || id.equals("dark_oak_leaves")) return 161;
+        if (id.equals("chiseled_sandstone") || id.equals("cut_sandstone")) return 24;
+        if (id.equals("granite") || id.equals("polished_granite") || id.equals("diorite")
+                || id.equals("polished_diorite") || id.equals("andesite") || id.equals("polished_andesite")) return 1;
+        if (id.equals("coarse_dirt") || id.equals("podzol")) return 3;
+        if (id.equals("chiseled_stone_bricks") || id.equals("mossy_stone_bricks")
+                || id.equals("cracked_stone_bricks")) return 98;
+        if (id.equals("chiseled_quartz_block") || id.equals("quartz_pillar")) return 155;
+        return MODERN_TO_LEGACY.getOrDefault(id, -1);
+    }
+
+    private static int toLegacyData(String blockId) {
+        String id = canonicalBlockId(blockId);
+        int color = colorIndex(id);
+        if (color >= 0 && (id.endsWith("_wool") || id.endsWith("_stained_glass")
+                || id.endsWith("_terracotta") || id.endsWith("_stained_glass_pane")
+                || id.endsWith("_carpet") || id.endsWith("_concrete")
+                || id.endsWith("_concrete_powder") || id.endsWith("_shulker_box"))) {
+            return color;
+        }
+        return switch (id) {
+            case "spruce_planks", "spruce_log", "spruce_leaves" -> 1;
+            case "birch_planks", "birch_log", "birch_leaves" -> 2;
+            case "jungle_planks", "jungle_log", "jungle_leaves" -> 3;
+            case "acacia_planks", "acacia_log", "acacia_leaves" -> 4;
+            case "dark_oak_planks", "dark_oak_log", "dark_oak_leaves" -> 5;
+            case "chiseled_sandstone", "chiseled_quartz_block", "coarse_dirt",
+                    "mossy_stone_bricks" -> 1;
+            case "cut_sandstone", "quartz_pillar", "podzol", "cracked_stone_bricks" -> 2;
+            case "granite" -> 1;
+            case "polished_granite" -> 2;
+            case "diorite" -> 3;
+            case "polished_diorite" -> 4;
+            case "andesite" -> 5;
+            case "polished_andesite", "chiseled_stone_bricks" -> 6;
+            default -> 0;
+        };
+    }
+
+    private static String legacyToModern(int id, int data) {
+        int variant = data & 0x0f;
+        if (id == 35 || id == 95 || id == 159 || id == 160 || id == 171
+                || id == 251 || id == 252 || (id >= 219 && id <= 234)) {
+            String suffix = switch (id) {
+                case 35 -> "_wool";
+                case 95 -> "_stained_glass";
+                case 159 -> "_terracotta";
+                case 160 -> "_stained_glass_pane";
+                case 171 -> "_carpet";
+                case 251 -> "_concrete";
+                case 252 -> "_concrete_powder";
+                default -> "_shulker_box";
+            };
+            return LEGACY_COLORS[variant] + suffix;
+        }
+        if (id == 5) {
+            return new String[]{"oak_planks", "spruce_planks", "birch_planks", "jungle_planks",
+                    "acacia_planks", "dark_oak_planks"}[Math.min(variant, 5)];
+        }
+        if (id == 17) {
+            return new String[]{"oak_log", "spruce_log", "birch_log", "jungle_log"}[variant & 3];
+        }
+        if (id == 18) {
+            return new String[]{"oak_leaves", "spruce_leaves", "birch_leaves", "jungle_leaves"}[variant & 3];
+        }
+        if (id == 162) return variant == 1 ? "dark_oak_log" : "acacia_log";
+        if (id == 161) return variant == 1 ? "dark_oak_leaves" : "acacia_leaves";
+        if (id == 24) {
+            return switch (variant) {
+                case 1 -> "chiseled_sandstone";
+                case 2 -> "cut_sandstone";
+                default -> "sandstone";
+            };
+        }
+        if (id == 1) {
+            return switch (variant) {
+                case 1 -> "granite";
+                case 2 -> "polished_granite";
+                case 3 -> "diorite";
+                case 4 -> "polished_diorite";
+                case 5 -> "andesite";
+                case 6 -> "polished_andesite";
+                default -> "stone";
+            };
+        }
+        if (id == 3) {
+            return switch (variant) {
+                case 1 -> "coarse_dirt";
+                case 2 -> "podzol";
+                default -> "dirt";
+            };
+        }
+        if (id == 98) {
+            return switch (variant) {
+                case 1 -> "mossy_stone_bricks";
+                case 2 -> "cracked_stone_bricks";
+                case 3 -> "chiseled_stone_bricks";
+                default -> "stone_bricks";
+            };
+        }
+        if (id == 155) {
+            return switch (variant) {
+                case 1 -> "chiseled_quartz_block";
+                case 2 -> "quartz_pillar";
+                default -> "quartz_block";
+            };
+        }
+        return LEGACY_TO_MODERN.get(id);
+    }
+
+    private static String canonicalBlockId(String blockId) {
+        String id = blockId.toLowerCase(Locale.ROOT);
+        return id.startsWith("minecraft:") ? id.substring("minecraft:".length()) : id;
+    }
+
+    private static int colorIndex(String id) {
+        for (int i = 0; i < LEGACY_COLORS.length; i++) {
+            if (id.startsWith(LEGACY_COLORS[i] + "_")) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private static Map<Integer, String> createLegacyMap() {
