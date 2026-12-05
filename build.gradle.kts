@@ -7,11 +7,11 @@ version = "0.1.0"
 description = "FastAsyncWorldEdit (PNX) - herramientas de edición de mundo para PowerNukkitX"
 
 repositories {
-    mavenLocal()
     mavenCentral()
-    // PowerNukkitX master se publica con JitPack. Si compilas PNX localmente,
-    // usa mavenLocal() (ver README.md).
-    maven("https://jitpack.io")
+    // Repositorio oficial de PowerNukkitX.
+    maven {
+        url = uri("https://repo.powernukkitx.org/releases")
+    }
 }
 
 java {
@@ -20,7 +20,8 @@ java {
 }
 
 dependencies {
-    compileOnly("com.github.PowerNukkitX:PowerNukkitX:master-SNAPSHOT")
+    // API oficial de PowerNukkitX 3.0.6; disponible en el servidor en tiempo de ejecución.
+    compileOnly("org.powernukkitx:server:3.0.6")
 }
 
 tasks.withType<JavaCompile>().configureEach {
