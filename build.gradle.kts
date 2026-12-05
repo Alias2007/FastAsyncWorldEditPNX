@@ -20,8 +20,9 @@ java {
 }
 
 dependencies {
-    // API oficial de PowerNukkitX 3.0.6; disponible en el servidor en tiempo de ejecución.
-    compileOnly("org.powernukkitx:server:3.0.6")
+    // Coordenada indicada por la documentación oficial de PNX para la API del servidor.
+    // La API de 3.0.0-SNAPSHOT corresponde a la línea compatible con PNX 3.x.
+    compileOnly("org.powernukkitx:server:3.0.0-SNAPSHOT")
 }
 
 tasks.withType<JavaCompile>().configureEach {
