@@ -21,6 +21,10 @@ import java.util.zip.GZIPOutputStream;
  */
 final class NbtIO {
 
+    /** Lista NBT con tipo de elemento explícito, incluso cuando está vacía. */
+    record NbtList(int elementType, List<?> values) {
+    }
+
     private static final int MAX_DEPTH = 64;
     private static final int MAX_ARRAY_LENGTH = 64_000_000;
     private static final int MAX_LIST_LENGTH = 1_000_000;
@@ -56,7 +60,7 @@ final class NbtIO {
         try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(
                 new GZIPOutputStream(Files.newOutputStream(file))))) {
             out.writeByte(10);
-            out.writeUTF("");
+            out.writeUTF("Schematic");
             writePayload(out, 10, root, 0);
         }
     }
@@ -144,8 +148,18 @@ final class NbtIO {
             }
             case 8 -> out.writeUTF((String) value);
             case 9 -> {
-                List<?> list = (List<?>) value;
-                int childType = list.isEmpty() ? 0 : typeOf(list.get(0));
+                List<?> list;
+                int childType;
+                if (value instanceof NbtList typed) {
+                    list = typed.values();
+                    childType = typed.elementType();
+                } else {
+                    list = (List<?>) value;
+                    childType = list.isEmpty() ? 0 : typeOf(list.get(0));
+                }
+                if (childType < 0 || childType > 12 || (childType == 0 && !list.isEmpty())) {
+                    throw new IOException("tipo de elemento inválido en lista NBT");
+                }
                 out.writeByte(childType);
                 out.writeInt(list.size());
                 for (Object item : list) {
@@ -193,7 +207,7 @@ final class NbtIO {
         if (value instanceof Double) return 6;
         if (value instanceof byte[]) return 7;
         if (value instanceof String) return 8;
-        if (value instanceof List<?>) return 9;
+        if (value instanceof List<?> || value instanceof NbtList) return 9;
         if (value instanceof Map<?, ?>) return 10;
         if (value instanceof int[]) return 11;
         if (value instanceof long[]) return 12;
