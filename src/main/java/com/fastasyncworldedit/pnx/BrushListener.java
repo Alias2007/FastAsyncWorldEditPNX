@@ -25,12 +25,12 @@ public final class BrushListener implements Listener {
                 && Symmetry.pending(event.getPlayer().getName()).isPresent()) {
             event.setCancelled();
             Block center = event.getBlock();
-            Symmetry.Axis axis = Symmetry.pending(event.getPlayer().getName()).get();
+            List<Symmetry.Axis> axes = Symmetry.pending(event.getPlayer().getName()).get();
             Symmetry.setAnchor(event.getPlayer().getName(), new Symmetry.Anchor(center.getLevel(),
-                    center.getFloorX(), center.getFloorY(), center.getFloorZ(), axis));
+                    center.getFloorX(), center.getFloorY(), center.getFloorZ(), axes));
             event.getPlayer().sendMessage("§a[FAWE] §rCentro de simetría fijado en "
                     + center.getFloorX() + ", " + center.getFloorY() + ", " + center.getFloorZ()
-                    + " (eje " + axis.label() + ").");
+                    + " (modo " + Symmetry.modeLabel(axes) + ").");
             return;
         }
         if (!Brush.isTool(event.getItem())) {
