@@ -15,7 +15,7 @@ Plugin inicial de edición de mundo para PowerNukkitX (rama master, API `3.0.6`)
 | `//fixblock [bloque]` | Reemplaza los bloques con id no registrado o que se leen como `BlockUnknown` (por defecto `minecraft:stone`) |
 | `//copy`, `//cut`, `//paste` | Portapapeles por jugador, pegado en tu posición actual |
 | `//undo` | Deshace la última operación (hasta 20 por jugador) |
-| `//schem save\|load\|list\|delete <nombre>` | Guarda, carga, lista o borra esquemas en `plugins/FastAsyncWorldEditPNX/schematics/` (también `//schematic`) |
+| `//schem save\|load\|list\|delete <nombre> [bloque]` | Guarda, carga, lista o borra esquemas en `plugins/FastAsyncWorldEditPNX/schematics/` (también `//schematic`). Al cargar, los ids que PNX no reconoce se reemplazan por `[bloque]` (por defecto `minecraft:stone`) y el comando informa cuántos reparó |
 | `//wand` | Te da una hacha de madera con nombre "Hacha FAWE": click izquierdo marca pos1, click derecho marca pos2 (no coloca ni rompe bloques) |
 | `//fawehelp` | Lista los comandos |
 

@@ -433,7 +433,7 @@ public final class Commands {
 
     /** //schem y //schematic: save, load, list, delete. */
     public static final class SchemCommand extends Command {
-        private static final String USAGE = "//%s <save|load|list|delete> [nombre]";
+        private static final String USAGE = "//%s <save|load|list|delete> [nombre] [bloque_reparacion]";
 
         public SchemCommand(String name) {
             super("/" + name, "Guarda, carga, lista y borra esquemas", String.format(USAGE, name));
@@ -479,10 +479,21 @@ public final class Commands {
                             sendError(sender, "No existe el esquema '" + name + "'.");
                             return true;
                         }
-                        Clipboard.Clip clip = Schematics.load(file);
-                        Clipboard.set(player.getName(), clip);
+                        String fixInput = args.length > 2 ? args[2] : RegionEditor.DEFAULT_FIX_BLOCK;
+                        Block fix = RegionEditor.resolve(fixInput);
+                        if (fix == null) {
+                            sendError(sender, "El bloque de reparación no existe en PNX: " + fixInput);
+                            return true;
+                        }
+                        Schematics.LoadResult result = Schematics.load(file, fix);
+                        Clipboard.set(player.getName(), result.clip());
                         sender.sendMessage(OK + "Esquema '" + name + "' cargado en el portapapeles ("
-                                + fmt(clip.volume()) + " bloques). Usa //paste para pegarlo.");
+                                + fmt(result.clip().volume()) + " bloques). Usa //paste para pegarlo.");
+                        if (result.repaired() > 0) {
+                            String ids = String.join(", ", result.unknownIds().stream().limit(10).toList());
+                            sendError(sender, "Reparados " + fmt(result.repaired()) + " bloques con id no válido por "
+                                    + fixInput + " (ids: " + ids + (result.unknownIds().size() > 10 ? ", ..." : "") + ")");
+                        }
                     }
                     case "delete" -> {
                         String name = requireName(sender, args);

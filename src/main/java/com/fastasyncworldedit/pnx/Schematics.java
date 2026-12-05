@@ -38,6 +38,16 @@ public final class Schematics {
     private Schematics() {
     }
 
+    /**
+     * Resultado de cargar un esquema.
+     *
+     * @param clip        el portapapeles con los bloques ya reparados
+     * @param repaired    cuántas celdas tenían un id que PNX no reconoce y se reemplazaron
+     * @param unknownIds  los ids no reconocidos encontrados (sin repetir)
+     */
+    public record LoadResult(Clipboard.Clip clip, long repaired, List<String> unknownIds) {
+    }
+
     public static boolean isValidName(String name) {
         return NAME.matcher(name).matches();
     }
@@ -107,10 +117,12 @@ public final class Schematics {
     }
 
     /**
-     * Carga un esquema. Los ids que PNX no reconoce se cargan como celdas vacías (null),
-     * que //paste omite.
+     * Carga un esquema. Los ids que PNX no reconoce (bloques bugueados o de otra versión) se
+     * reemplazan por {@code fallback}, para que el esquema quede completo al pegarlo.
+     *
+     * @param fallback bloque que reemplaza a los ids no reconocidos; si es null, esas celdas quedan vacías
      */
-    public static Clipboard.Clip load(Path file) throws IOException {
+    public static LoadResult load(Path file, Block fallback) throws IOException {
         try (DataInputStream in = new DataInputStream(new BufferedInputStream(
                 new GZIPInputStream(Files.newInputStream(file))))) {
             if (in.readInt() != MAGIC) {
@@ -139,11 +151,22 @@ public final class Schematics {
                 throw new IOException("paleta inválida");
             }
             Block[] palette = new Block[paletteSize];
+            boolean[] unknown = new boolean[paletteSize];
+            List<String> unknownIds = new ArrayList<>();
             for (int i = 0; i < paletteSize; i++) {
-                palette[i] = RegionEditor.resolve(in.readUTF());
+                String id = in.readUTF();
+                Block resolved = RegionEditor.resolve(id);
+                if (resolved == null) {
+                    unknown[i] = true;
+                    unknownIds.add(id);
+                    palette[i] = fallback;
+                } else {
+                    palette[i] = resolved;
+                }
             }
 
             Block[] blocks = new Block[(int) volume];
+            long repaired = 0;
             for (int i = 0; i < blocks.length; i++) {
                 int index = in.readInt();
                 if (index == -1) {
@@ -152,10 +175,13 @@ public final class Schematics {
                 if (index < 0 || index >= paletteSize) {
                     throw new IOException("índice de paleta fuera de rango");
                 }
+                if (unknown[index]) {
+                    repaired++;
+                }
                 Block template = palette[index];
                 blocks[i] = template == null ? null : template.clone();
             }
-            return new Clipboard.Clip(sx, sy, sz, offX, offY, offZ, blocks);
+            return new LoadResult(new Clipboard.Clip(sx, sy, sz, offX, offY, offZ, blocks), repaired, unknownIds);
         }
     }
 }
