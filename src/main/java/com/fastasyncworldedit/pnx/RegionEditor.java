@@ -53,7 +53,7 @@ public final class RegionEditor {
     /** @return el id canónico registrado en PNX, o null si no existe. */
     public static String canonicalId(String input) {
         String id = input.contains(":") ? input : "minecraft:" + input;
-        return Registries.BLOCK.findRegisteredIdentifier(id);
+        return Registries.BLOCK.getKeySet().contains(id) ? id : null;
     }
 
     public static Edit fill(Region region, Block template) {
@@ -811,7 +811,7 @@ public final class RegionEditor {
             return true;
         }
         try {
-            return Registries.BLOCK.findRegisteredIdentifier(block.getId()) == null;
+            return !Registries.BLOCK.getKeySet().contains(block.getId());
         } catch (RuntimeException e) {
             return true;
         }
