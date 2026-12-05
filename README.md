@@ -26,6 +26,9 @@ Plugin inicial de edición de mundo para PowerNukkitX (rama master, API `3.0.6`)
 | `//pyramid <bloque> [tamaño]` | Pirámide sólida centrada en tu posición, con la base a tu altura (tamaño 5 por defecto, máximo 30) |
 | `//thaw [radio]` | Convierte hielo en agua y quita la nieve en un cubo alrededor de ti (radio 10 por defecto, máximo 50) |
 | `//clearhistory` | Borra el historial de `//undo` y `//redo` del jugador |
+| `//hsphere <bloque> [radio]` | Esfera hueca (solo la cáscara) centrada en tu posición (radio 3 por defecto, máximo 15) |
+| `//hcyl <bloque> [radio]` | Cilindro hueco (solo la cáscara) centrado en tu posición (radio 3 por defecto, máximo 15) |
+| `//cone <bloque> [radio] [altura]` | Cono sólido con la base a tus pies. El radio baja de forma lineal hasta la cima (radio 5 y altura 10 por defecto; máximos 30 y 60) |
 | `//move <cantidad> <n\|s\|e\|w\|u\|d>` | Mueve la selección hasta 256 bloques en una dirección y deja aire donde estaba |
 | `//stack <cantidad> <n\|s\|e\|w\|u\|d>` | Repite la selección a continuación en una dirección (hasta 64 veces) |
 | `//overlay <bloque>` | Pone un bloque encima de la superficie de cada columna de la selección, si el hueco está libre |

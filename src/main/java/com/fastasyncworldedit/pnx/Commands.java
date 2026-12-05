@@ -50,6 +50,8 @@ public final class Commands {
                 new ReplaceNearCommand(), new RotateCommand(), new FlipClipCommand(), new ClearClipboardCommand(),
                 new ExtinguishCommand(), new SnowCommand(), new SmoothCommand(),
                 new PyramidCommand(), new ThawCommand(), new ClearHistoryCommand(),
+                new HollowShapeCommand("hsphere", Brush.Shape.SPHERE), new HollowShapeCommand("hcyl", Brush.Shape.CYLINDER),
+                new ConeCommand(),
                 new FaweHelpCommand()
         };
     }
@@ -1698,6 +1700,99 @@ public final class Commands {
         }
     }
 
+    /** //hsphere y //hcyl &lt;bloque&gt; [radio]: esfera o cilindro huecos centrados en tu posición. */
+    public static final class HollowShapeCommand extends Command {
+        private final Brush.Shape shape;
+        private final String name;
+
+        public HollowShapeCommand(String name, Brush.Shape shape) {
+            super("/" + name, shape == Brush.Shape.SPHERE
+                    ? "Esfera hueca centrada en tu posición" : "Cilindro hueco centrado en tu posición",
+                    "//" + name + " <bloque> [radio]");
+            this.name = name;
+            this.shape = shape;
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            if (args.length < 1 || args.length > 2) {
+                sendError(sender, "Uso: //" + name + " <bloque> [radio]");
+                return true;
+            }
+            Block template = RegionEditor.resolve(args[0]);
+            if (template == null) {
+                sendError(sender, "Bloque desconocido para PNX: " + args[0]);
+                return true;
+            }
+            int radius = Brush.DEFAULT_RADIUS;
+            if (args.length == 2) {
+                radius = parseCount(sender, args[1], 1, Brush.MAX_RADIUS);
+                if (radius < 0) {
+                    return true;
+                }
+            }
+            Level level = player.getLevel();
+            int px = player.getFloorX();
+            int py = player.getFloorY();
+            int pz = player.getFloorZ();
+            int r = radius;
+            applyEdit(sender, player, () -> RegionEditor.hollowShape(level, px, py, pz, shape, r, template),
+                    "bloques de la forma hueca");
+            return true;
+        }
+    }
+
+    /** //cone &lt;bloque&gt; [radio] [altura]: cono sólido con la base a tus pies. */
+    public static final class ConeCommand extends Command {
+        public ConeCommand() {
+            super("/cone", "Construye un cono con la base a tus pies", "//cone <bloque> [radio] [altura]");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            if (args.length < 1 || args.length > 3) {
+                sendError(sender, "Uso: //cone <bloque> [radio] [altura]");
+                return true;
+            }
+            Block template = RegionEditor.resolve(args[0]);
+            if (template == null) {
+                sendError(sender, "Bloque desconocido para PNX: " + args[0]);
+                return true;
+            }
+            int radius = 5;
+            int height = 10;
+            if (args.length >= 2) {
+                radius = parseCount(sender, args[1], 1, 30);
+                if (radius < 0) {
+                    return true;
+                }
+            }
+            if (args.length == 3) {
+                height = parseCount(sender, args[2], 1, 60);
+                if (height < 0) {
+                    return true;
+                }
+            }
+            Level level = player.getLevel();
+            int px = player.getFloorX();
+            int py = player.getFloorY();
+            int pz = player.getFloorZ();
+            int r = radius;
+            int h = height;
+            applyEdit(sender, player, () -> RegionEditor.cone(level, px, py, pz, r, h, template),
+                    "bloques de cono");
+            return true;
+        }
+    }
+
     /** Ejecuta una operación que no depende de la selección y la guarda en el historial. */
     private static void applyEdit(CommandSender sender, Player player, java.util.function.Supplier<Edit> op,
             String summary) {
@@ -1838,6 +1933,9 @@ public final class Commands {
             sender.sendMessage("  //pyramid <bloque> [tamaño] - pirámide centrada en ti (tamaño 5 por defecto)");
             sender.sendMessage("  //thaw [radio] - derretir hielo y quitar nieve alrededor de ti (radio 10 por defecto)");
             sender.sendMessage("  //clearhistory - borrar el historial de //undo y //redo");
+            sender.sendMessage("  //hsphere <bloque> [radio] - esfera hueca centrada en ti (radio 3 por defecto)");
+            sender.sendMessage("  //hcyl <bloque> [radio] - cilindro hueco centrado en ti (radio 3 por defecto)");
+            sender.sendMessage("  //cone <bloque> [radio] [altura] - cono con la base a tus pies (5 y 10 por defecto)");
             sender.sendMessage("  //move <cantidad> <n|s|e|w|u|d> - mover la selección");
             sender.sendMessage("  //stack <cantidad> <n|s|e|w|u|d> - repetir la selección");
             sender.sendMessage("  //overlay <bloque> - poner un bloque sobre la superficie");
