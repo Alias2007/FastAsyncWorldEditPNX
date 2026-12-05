@@ -2215,7 +2215,8 @@ public final class Commands {
                             sendError(sender, fmt(result.replacedWithStone())
                                     + " bloques no tienen equivalente en el formato clásico y se guardaron como piedra.");
                         }
-                        sender.sendMessage(OK + "Aviso: el formato clásico no conserva orientación ni estados de bloque.");
+                        sender.sendMessage(OK + "Aviso: no se guardan orientación, estados de bloque, inventarios de cofres, "
+                                + "textos de carteles ni entidades.");
                     }
                     case "load" -> {
                         String name = requireName(sender, args);
@@ -2250,8 +2251,8 @@ public final class Commands {
                         sender.sendMessage(OK + "Esquema '" + file.getFileName() + "' cargado desde "
                                 + result.format() + " en el portapapeles ("
                                 + fmt(result.clip().volume()) + " bloques). Usa //paste para pegarlo.");
-                        sender.sendMessage(OK + "Aviso: los estados de bloque (orientación, variantes y conexiones) "
-                                + "no se pueden restaurar con el portapapeles actual.");
+                        sender.sendMessage(OK + "Aviso: el portapapeles actual no restaura orientación, estados, "
+                                + "inventarios de cofres, textos de carteles ni entidades.");
                         if (result.repaired() > 0) {
                             String ids = String.join(", ", result.unknownIds().stream().limit(10).toList());
                             sendError(sender, "Reparados " + fmt(result.repaired()) + " bloques desconocidos por "
