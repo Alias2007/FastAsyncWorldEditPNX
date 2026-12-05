@@ -42,6 +42,7 @@ public final class Commands {
                 new HollowCommand(), new FlipCommand(),
                 new MoveCommand(), new StackCommand(), new OverlayCommand(), new RedoCommand(),
                 new DistrCommand(), new RemoveAboveCommand(), new RemoveBelowCommand(), new DrainCommand(),
+                new NaturalizeCommand(), new FillCommand(), new GreenCommand(),
                 new FaweHelpCommand()
         };
     }
@@ -782,6 +783,115 @@ public final class Commands {
         }
     }
 
+    // ---------- terreno ----------
+
+    /** //naturalize: superficie de césped, 3 capas de tierra y piedra debajo, en cada columna. */
+    public static final class NaturalizeCommand extends Command {
+        public NaturalizeCommand() {
+            super("/naturalize", "Da forma natural de terreno a la selección (césped, tierra y piedra)", "//naturalize");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            Block grass = RegionEditor.resolve("minecraft:grass_block");
+            Block dirt = RegionEditor.resolve("minecraft:dirt");
+            Block stone = RegionEditor.resolve("minecraft:stone");
+            if (grass == null || dirt == null || stone == null) {
+                sendError(sender, "PNX no tiene registrados césped, tierra o piedra.");
+                return true;
+            }
+            Optional<Region> region = requireRegion(sender, player);
+            if (region.isEmpty()) {
+                return true;
+            }
+            runEdit(sender, player, region.get(), () -> RegionEditor.naturalize(region.get(), grass, dirt, stone),
+                    "bloques naturalizados");
+            return true;
+        }
+    }
+
+    /** //green: convierte en césped la tierra que tiene aire encima. */
+    public static final class GreenCommand extends Command {
+        public GreenCommand() {
+            super("/green", "Convierte en césped la tierra expuesta al cielo en la selección", "//green");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            Block grass = RegionEditor.resolve("minecraft:grass_block");
+            Block dirt = RegionEditor.resolve("minecraft:dirt");
+            if (grass == null || dirt == null) {
+                sendError(sender, "PNX no tiene registrados césped o tierra.");
+                return true;
+            }
+            Optional<Region> region = requireRegion(sender, player);
+            if (region.isEmpty()) {
+                return true;
+            }
+            runEdit(sender, player, region.get(), () -> RegionEditor.green(region.get(), grass, dirt),
+                    "bloques de tierra convertidos en césped");
+            return true;
+        }
+    }
+
+    /** //fill <bloque> [radio] [profundidad]: rellena huecos de aire bajo tu posición. */
+    public static final class FillCommand extends Command {
+        public FillCommand() {
+            super("/fill", "Rellena huecos de aire bajo tu posición", "//fill <bloque> [radio] [profundidad]");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            if (args.length < 1) {
+                sendError(sender, "Uso: //fill <bloque> [radio] [profundidad]");
+                return true;
+            }
+            Block template = RegionEditor.resolve(args[0]);
+            if (template == null) {
+                sendError(sender, "Bloque desconocido para PNX: " + args[0]);
+                return true;
+            }
+            int radius = 5;
+            int depth = 1;
+            if (args.length > 1) {
+                radius = parseCount(sender, args[1], 1, Brush.MAX_RADIUS);
+                if (radius < 0) {
+                    return true;
+                }
+            }
+            if (args.length > 2) {
+                depth = parseCount(sender, args[2], 1, 16);
+                if (depth < 0) {
+                    return true;
+                }
+            }
+            int r = radius;
+            int d = depth;
+            try {
+                Edit edit = RegionEditor.fillHoles(player.getLevel(), player.getFloorX(), player.getFloorY(),
+                        player.getFloorZ(), r, d, template);
+                History.push(player.getName(), edit);
+                sender.sendMessage(OK + fmt(edit.changed()) + " huecos rellenados con " + args[0]
+                        + " (radio " + r + ", profundidad " + d + ")");
+            } catch (IllegalArgumentException e) {
+                sendError(sender, e.getMessage());
+            }
+            return true;
+        }
+    }
+
     // ---------- formas y transformaciones ----------
 
     /** Aplica una forma centrada en tu posición (//sphere y //cyl). */
@@ -1019,6 +1129,9 @@ public final class Commands {
             sender.sendMessage("  //distr - tipos de bloque de la selección");
             sender.sendMessage("  //removeabove|removebelow <capas> - borrar capas encima o debajo");
             sender.sendMessage("  //drain [radio] - quitar agua y lava alrededor");
+            sender.sendMessage("  //naturalize - césped, tierra y piedra por columna");
+            sender.sendMessage("  //green - tierra expuesta al cielo se vuelve césped");
+            sender.sendMessage("  //fill <bloque> [radio] [profundidad] - rellena huecos bajo tu posición");
             sender.sendMessage("  //wand - hacha de selección (click izquierdo = pos1, derecho = pos2)");
             sender.sendMessage("  //sphere, //cyl <bloque> [radio] - esfera o cilindro en tu posición");
             sender.sendMessage("  //hollow - vaciar el interior de la selección");

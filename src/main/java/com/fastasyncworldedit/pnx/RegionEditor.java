@@ -194,6 +194,88 @@ public final class RegionEditor {
     }
 
     /**
+     * Para cada columna de la región: la superficie (bloque no-aire más alto) recibe {@code top},
+     * los 3 bloques de debajo {@code layer}, y lo que queda debajo {@code deep}. Solo cambia lo que está
+     * a la altura de la superficie o por debajo, dentro de la región.
+     */
+    public static Edit naturalize(Region region, Block top, Block layer, Block deep) {
+        checkVolume(region);
+        Level level = region.level();
+        List<Change> log = new ArrayList<>();
+        for (int x = region.minX(); x <= region.maxX(); x++) {
+            for (int z = region.minZ(); z <= region.maxZ(); z++) {
+                int surface = Integer.MIN_VALUE;
+                for (int y = region.maxY(); y >= region.minY(); y--) {
+                    Block b = read(level, x, y, z);
+                    if (b != null && !isAir(b)) {
+                        surface = y;
+                        break;
+                    }
+                }
+                if (surface == Integer.MIN_VALUE) {
+                    continue;
+                }
+                for (int y = region.minY(); y <= surface; y++) {
+                    Block template = y == surface ? top : (y >= surface - 3 ? layer : deep);
+                    place(level, log, x, y, z, template);
+                }
+            }
+        }
+        return new Edit(level, region.volume(), log);
+    }
+
+    /**
+     * Rellena los huecos de aire bajo la superficie en un cilindro de radio {@code radius} alrededor de
+     * (cx, cy, cz). En cada columna baja desde cy hasta {@code depth} bloques, y se detiene al
+     * encontrar un bloque sólido.
+     */
+    public static Edit fillHoles(Level level, int cx, int cy, int cz, int radius, int depth, Block template) {
+        long side = 2L * radius + 1;
+        if (side * side * depth > MAX_VOLUME) {
+            throw new IllegalArgumentException("El relleno supera el máximo de " + MAX_VOLUME + " bloques.");
+        }
+        List<Change> log = new ArrayList<>();
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dz = -radius; dz <= radius; dz++) {
+                if (dx * dx + dz * dz > radius * radius) {
+                    continue;
+                }
+                for (int i = 0; i < depth; i++) {
+                    int y = cy - i;
+                    Block b = read(level, cx + dx, y, cz + dz);
+                    if (b == null || !isAir(b)) {
+                        break;
+                    }
+                    place(level, log, cx + dx, y, cz + dz, template);
+                }
+            }
+        }
+        return new Edit(level, side * side * depth, log);
+    }
+
+    /** Convierte en {@code grass} la tierra que tiene aire encima, dentro de la región. */
+    public static Edit green(Region region, Block grass, Block dirt) {
+        checkVolume(region);
+        Level level = region.level();
+        List<Change> log = new ArrayList<>();
+        for (int x = region.minX(); x <= region.maxX(); x++) {
+            for (int y = region.minY(); y <= region.maxY(); y++) {
+                for (int z = region.minZ(); z <= region.maxZ(); z++) {
+                    Block here = read(level, x, y, z);
+                    if (here == null || !dirt.getId().equals(here.getId())) {
+                        continue;
+                    }
+                    Block above = read(level, x, y + 1, z);
+                    if (above != null && isAir(above)) {
+                        place(level, log, x, y, z, grass);
+                    }
+                }
+            }
+        }
+        return new Edit(level, region.volume(), log);
+    }
+
+    /**
      * Cuenta los bloques de la región por id, de más a menos frecuente.
      * Las celdas ilegibles se cuentan como "(ilegible)".
      */
