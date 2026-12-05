@@ -34,3 +34,18 @@ Dependencias relevantes del core: snakeyaml, rhino, guava, gson, fastutil, antlr
 ## Siguiente paso propuesto
 
 Fase 0: elegir A o B y hacer un spike que compile `worldedit-core` contra PNX con un solo bloque y un solo comando (`//set`) funcionando en un servidor.
+
+## Estado actual (rama `pnx`)
+
+- Elegida la opción **B** (modelo de bloques de PNX) como dirección por defecto.
+- `staging/fawe-core/src/` contiene el código Java y recursos de `worldedit-core` tal cual, **sin adaptar**. No está en `settings.gradle.kts`, así que no se compila todavía.
+- `staging/fawe-core/build.gradle.kts.original` es el script original, solo como referencia.
+- El plugin (`src/main/java/com/fastasyncworldedit/pnx/`) sigue siendo independiente y es lo único que compila.
+
+## Pendiente real
+
+1. Sustituir el registro de bloques/ítems de Java (`BlockTypes`, `BlockState`, `ItemTypes`, JSON por versión) por `org.powernukkitx.registry` y `BlockState` de PNX. Son unos 274 archivos.
+2. Reemplazar las dependencias de plataforma restantes por la API de PNX (`Level`, `Player`, comandos).
+3. Añadir `staging/fawe-core` como módulo Gradle cuando compile en aislamiento.
+4. Portar los comandos de FAWE uno por uno sobre el núcleo adaptado.
+5. Compilar y probar en un servidor PNX real: esto no se ha hecho aún.
