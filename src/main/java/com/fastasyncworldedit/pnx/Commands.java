@@ -44,6 +44,8 @@ public final class Commands {
                 new MoveCommand(), new StackCommand(), new OverlayCommand(), new RedoCommand(),
                 new DistrCommand(), new RemoveAboveCommand(), new RemoveBelowCommand(), new DrainCommand(),
                 new NaturalizeCommand(), new FillCommand(), new GreenCommand(),
+                new ExpandCommand(false), new ExpandCommand(true), new ShiftCommand(), new DeselCommand(),
+                new CenterCommand(), new FacesCommand(), new LineCommand(),
                 new FaweHelpCommand()
         };
     }
@@ -1123,6 +1125,209 @@ public final class Commands {
         }
     }
 
+    /** //expand y //contract &lt;cantidad&gt; &lt;dirección&gt;: cambian el tamaño de la selección por un lado. */
+    public static final class ExpandCommand extends Command {
+        private final boolean shrink;
+
+        public ExpandCommand(boolean shrink) {
+            super(shrink ? "/contract" : "/expand",
+                    shrink ? "Reduce la selección desde un lado" : "Agranda la selección hacia un lado",
+                    shrink ? "//contract <cantidad> <n|s|e|w|u|d>" : "//expand <cantidad> <n|s|e|w|u|d>");
+            this.shrink = shrink;
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            String usage = shrink ? "Uso: //contract <cantidad> <n|s|e|w|u|d>" : "Uso: //expand <cantidad> <n|s|e|w|u|d>";
+            if (args.length < 2) {
+                sendError(sender, usage);
+                return true;
+            }
+            int n = parseCount(sender, args[0], 1, 256);
+            if (n < 0) {
+                return true;
+            }
+            Direction d = Direction.parse(args[1]);
+            if (d == null) {
+                sendError(sender, "Dirección no válida. " + usage);
+                return true;
+            }
+            Optional<Region> region = requireRegion(sender, player);
+            if (region.isEmpty()) {
+                return true;
+            }
+            try {
+                Region out = shrink
+                        ? Selections.contract(region.get(), d, n)
+                        : Selections.expand(region.get(), d, n);
+                Selections.setRegion(player.getName(), out);
+                sender.sendMessage(OK + (shrink ? "Selección reducida " : "Selección agrandada ") + n
+                        + " bloques hacia " + d.label + ". Ahora tiene " + fmt(out.volume()) + " bloques.");
+            } catch (IllegalArgumentException e) {
+                sendError(sender, e.getMessage());
+            }
+            return true;
+        }
+    }
+
+    /** //shift &lt;cantidad&gt; &lt;dirección&gt;: mueve la selección sin mover bloques. */
+    public static final class ShiftCommand extends Command {
+        public ShiftCommand() {
+            super("/shift", "Mueve la selección sin mover bloques", "//shift <cantidad> <n|s|e|w|u|d>");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            if (args.length < 2) {
+                sendError(sender, "Uso: //shift <cantidad> <n|s|e|w|u|d>");
+                return true;
+            }
+            int n = parseCount(sender, args[0], 1, 256);
+            if (n < 0) {
+                return true;
+            }
+            Direction d = Direction.parse(args[1]);
+            if (d == null) {
+                sendError(sender, "Dirección no válida. Uso: //shift <cantidad> <n|s|e|w|u|d>");
+                return true;
+            }
+            Optional<Region> region = requireRegion(sender, player);
+            if (region.isEmpty()) {
+                return true;
+            }
+            Selections.setRegion(player.getName(), Selections.shift(region.get(), d, n));
+            sender.sendMessage(OK + "Selección movida " + n + " bloques hacia " + d.label + ".");
+            return true;
+        }
+    }
+
+    /** //desel: quita la selección actual. */
+    public static final class DeselCommand extends Command {
+        public DeselCommand() {
+            super("/desel", "Quita la selección actual", "//desel");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            Selections.clear(player.getName());
+            sender.sendMessage(OK + "Selección eliminada.");
+            return true;
+        }
+    }
+
+    /** //center &lt;bloque&gt;: coloca un bloque en el centro exacto de la selección. */
+    public static final class CenterCommand extends Command {
+        public CenterCommand() {
+            super("/center", "Coloca un bloque en el centro de la selección", "//center <bloque>");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            if (args.length < 1) {
+                sendError(sender, "Uso: //center <bloque>");
+                return true;
+            }
+            Block template = RegionEditor.resolve(args[0]);
+            if (template == null) {
+                sendError(sender, "Bloque desconocido para PNX: " + args[0]);
+                return true;
+            }
+            Optional<Region> region = requireRegion(sender, player);
+            if (region.isEmpty()) {
+                return true;
+            }
+            Region r = region.get();
+            int cx = (r.minX() + r.maxX()) / 2;
+            int cy = (r.minY() + r.maxY()) / 2;
+            int cz = (r.minZ() + r.maxZ()) / 2;
+            runEdit(sender, player, r, () -> RegionEditor.platformAt(r.level(), cx, cy, cz, template),
+                    "bloque colocado en el centro");
+            return true;
+        }
+    }
+
+    /** //faces &lt;bloque&gt;: caras completas de la selección (laterales, techo y suelo). */
+    public static final class FacesCommand extends Command {
+        public FacesCommand() {
+            super("/faces", "Construye las caras de la selección (laterales, techo y suelo)", "//faces <bloque>");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            if (args.length < 1) {
+                sendError(sender, "Uso: //faces <bloque>");
+                return true;
+            }
+            Block template = RegionEditor.resolve(args[0]);
+            if (template == null) {
+                sendError(sender, "Bloque desconocido para PNX: " + args[0]);
+                return true;
+            }
+            Optional<Region> region = requireRegion(sender, player);
+            if (region.isEmpty()) {
+                return true;
+            }
+            runEdit(sender, player, region.get(), () -> RegionEditor.faces(region.get(), template),
+                    "bloques en las caras");
+            return true;
+        }
+    }
+
+    /** //line &lt;bloque&gt;: dibuja una línea entre pos1 y pos2. */
+    public static final class LineCommand extends Command {
+        public LineCommand() {
+            super("/line", "Dibuja una línea de bloques entre pos1 y pos2", "//line <bloque>");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            if (args.length < 1) {
+                sendError(sender, "Uso: //line <bloque>");
+                return true;
+            }
+            Block template = RegionEditor.resolve(args[0]);
+            if (template == null) {
+                sendError(sender, "Bloque desconocido para PNX: " + args[0]);
+                return true;
+            }
+            Optional<Point> a = Selections.getPos1(player.getName());
+            Optional<Point> b = Selections.getPos2(player.getName());
+            if (a.isEmpty() || b.isEmpty() || a.get().level() != b.get().level()) {
+                sendError(sender, "Marca pos1 y pos2 en el mismo mundo primero.");
+                return true;
+            }
+            Point p1 = a.get();
+            Point p2 = b.get();
+            applyEdit(sender, player, () -> RegionEditor.line(p1.level(),
+                    p1.x(), p1.y(), p1.z(), p2.x(), p2.y(), p2.z(), template), "bloques en la línea");
+            return true;
+        }
+    }
+
     /** Ejecuta una operación que no depende de la selección y la guarda en el historial. */
     private static void applyEdit(CommandSender sender, Player player, java.util.function.Supplier<Edit> op,
             String summary) {
@@ -1268,6 +1473,12 @@ public final class Commands {
             sender.sendMessage("  //flip <x|y|z> - reflejar la selección");
             sender.sendMessage("  //up [-f] [-g] <distancia> - subir (-f vuelo, -g cristal bajo los pies)");
             sender.sendMessage("  //symmetry <1|2|3|off> - simetría: 1 norte-sur, 2 este-oeste, 3 los cuatro; clic derecho fija el centro");
+            sender.sendMessage("  //expand|contract <cantidad> <n|s|e|w|u|d> - agranda o reduce la selección");
+            sender.sendMessage("  //shift <cantidad> <n|s|e|w|u|d> - mueve la selección sin mover bloques");
+            sender.sendMessage("  //desel - quita la selección");
+            sender.sendMessage("  //center <bloque> - coloca un bloque en el centro de la selección");
+            sender.sendMessage("  //faces <bloque> - caras completas de la selección (laterales, techo y suelo)");
+            sender.sendMessage("  //line <bloque> - línea de bloques entre pos1 y pos2");
             sender.sendMessage("  //brush <bloque> [radio] [esfera|cilindro|cubo] - brocha (clic derecho)");
             sender.sendMessage("  //schem save|load|list|delete <nombre> - esquemas (también //schematic)");
             return true;

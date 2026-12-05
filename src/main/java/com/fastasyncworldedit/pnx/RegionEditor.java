@@ -125,6 +125,65 @@ public final class RegionEditor {
         return new Edit(level, region.volume(), log);
     }
 
+    /** Pone bloques en todas las caras de la región: laterales, techo y suelo. */
+    public static Edit faces(Region region, Block template) {
+        checkVolume(region);
+        Level level = region.level();
+        List<Change> log = new ArrayList<>();
+        for (int x = region.minX(); x <= region.maxX(); x++) {
+            for (int y = region.minY(); y <= region.maxY(); y++) {
+                for (int z = region.minZ(); z <= region.maxZ(); z++) {
+                    boolean edge = x == region.minX() || x == region.maxX()
+                            || y == region.minY() || y == region.maxY()
+                            || z == region.minZ() || z == region.maxZ();
+                    if (edge) {
+                        place(level, log, x, y, z, template);
+                    }
+                }
+            }
+        }
+        return new Edit(level, region.volume(), log);
+    }
+
+    /**
+     * Puntos enteros de una línea 3D entre dos puntos, con los extremos incluidos. El eje más largo avanza de
+     * uno en uno, así que no hay huecos ni repeticiones.
+     *
+     * @throws IllegalArgumentException si la línea es demasiado larga
+     */
+    public static List<int[]> linePoints(int x1, int y1, int z1, int x2, int y2, int z2) {
+        int dx = x2 - x1;
+        int dy = y2 - y1;
+        int dz = z2 - z1;
+        int steps = Math.max(Math.abs(dx), Math.max(Math.abs(dy), Math.abs(dz)));
+        if (steps + 1L > MAX_VOLUME) {
+            throw new IllegalArgumentException("La línea es demasiado larga (máximo " + MAX_VOLUME + " bloques).");
+        }
+        List<int[]> out = new ArrayList<>();
+        if (steps == 0) {
+            out.add(new int[]{x1, y1, z1});
+            return out;
+        }
+        for (int i = 0; i <= steps; i++) {
+            out.add(new int[]{
+                    x1 + (int) Math.round((double) dx * i / steps),
+                    y1 + (int) Math.round((double) dy * i / steps),
+                    z1 + (int) Math.round((double) dz * i / steps)
+            });
+        }
+        return out;
+    }
+
+    /** Dibuja una línea de bloques entre dos puntos. */
+    public static Edit line(Level level, int x1, int y1, int z1, int x2, int y2, int z2, Block template) {
+        List<int[]> points = linePoints(x1, y1, z1, x2, y2, z2);
+        List<Change> log = new ArrayList<>();
+        for (int[] p : points) {
+            place(level, log, p[0], p[1], p[2], template);
+        }
+        return new Edit(level, points.size(), log);
+    }
+
     /** Vacía el interior de la región y deja solo la capa exterior. */
     public static Edit hollow(Region region, Block air) {
         checkVolume(region);

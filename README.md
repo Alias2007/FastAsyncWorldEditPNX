@@ -35,6 +35,13 @@ Plugin inicial de edición de mundo para PowerNukkitX (rama master, API `3.0.6`)
 | `//flip <x\|y\|z>` | Refleja la selección en un eje |
 | `//up [-f] [-g] <distancia>` | Sube al jugador la distancia indicada (1 a 319 bloques). `-f` activa el vuelo; `-g` pone cristal bajo el destino |
 | `//symmetry <1\|2\|3\|off>` | Simetría tipo Axion: escribe el modo, haz clic derecho sobre el bloque del centro y las brochas se reflejan a través de él. `1` = norte y sur (refleja en Z), `2` = este y oeste (refleja en X), `3` = los cuatro lados. `off` la apaga; sin argumentos muestra el estado |
+| `//expand <cantidad> <dir>` | Agranda la selección hacia una dirección (`n`, `s`, `e`, `w`, `u`, `d`; también en español). No mueve bloques |
+| `//contract <cantidad> <dir>` | Reduce la selección desde un lado. Da error si quedaría vacía |
+| `//shift <cantidad> <dir>` | Mueve la selección sin mover bloques |
+| `//desel` | Quita la selección actual |
+| `//center <bloque>` | Coloca un bloque en el centro exacto de la selección |
+| `//faces <bloque>` | Construye las caras completas de la selección: laterales, techo y suelo |
+| `//line <bloque>` | Dibuja una línea de bloques entre pos1 y pos2 (con diagonales en 3D) |
 | `//fawehelp` | Lista los comandos |
 
 Los ids de bloque deben existir en el registro de PNX; si no, el comando se rechaza sin tocar el mundo.
