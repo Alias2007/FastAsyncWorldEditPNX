@@ -52,6 +52,18 @@ public final class Commands {
                 new PyramidCommand(), new ThawCommand(), new ClearHistoryCommand(),
                 new HollowShapeCommand("hsphere", Brush.Shape.SPHERE), new HollowShapeCommand("hcyl", Brush.Shape.CYLINDER),
                 new ConeCommand(), new OutlineCommand(), new TorusCommand(), new RemoveNearCommand(),
+                new PlayerShapeCommand("cube", "Cubo sólido centrado en tu posición", 3, 30,
+                        "bloques de cubo", RegionEditor::cube),
+                new PlayerShapeCommand("hcube", "Cubo hueco centrado en tu posición", 3, 30,
+                        "bloques de cubo hueco", RegionEditor::hollowCube),
+                new PlayerShapeCommand("dome", "Cúpula sólida sobre tu posición", 5, 30,
+                        "bloques de cúpula", RegionEditor::dome),
+                new PlayerShapeCommand("ring", "Anillo plano a tu altura, centrado en ti (grosor 1)", 5, 30,
+                        "bloques de anillo", (level, x, y, z, r, block) -> RegionEditor.ring(level, x, y, z, r, 1, block)),
+                new PlayerShapeCommand("hpyramid", "Pirámide hueca centrada en tu posición", 5, 30,
+                        "bloques de pirámide hueca", RegionEditor::hollowPyramid),
+                new EraseCommand(), new LayerCommand(true), new LayerCommand(false),
+                new ScatterCommand(), new InfoCommand(),
                 new FaweHelpCommand()
         };
     }
@@ -1916,6 +1928,205 @@ public final class Commands {
         }
     }
 
+    /**
+     * Forma centrada en tu posición con la forma <bloque> [radio]. Sirve para //cube, //hcube, //dome, //ring y
+     * //hpyramid, que solo cambian la operación de RegionEditor que usan.
+     */
+    public static final class PlayerShapeCommand extends Command {
+        /** Operación de RegionEditor: nivel, centro, radio y bloque. */
+        public interface ShapeOp {
+            RegionEditor.Edit apply(Level level, int cx, int cy, int cz, int radius, Block template);
+        }
+
+        private final String name;
+        private final int defaultRadius;
+        private final int maxRadius;
+        private final String summary;
+        private final ShapeOp op;
+
+        public PlayerShapeCommand(String name, String description, int defaultRadius, int maxRadius,
+                String summary, ShapeOp op) {
+            super("/" + name, description, "//" + name + " <bloque> [radio]");
+            this.name = name;
+            this.defaultRadius = defaultRadius;
+            this.maxRadius = maxRadius;
+            this.summary = summary;
+            this.op = op;
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            if (args.length < 1 || args.length > 2) {
+                sendError(sender, "Uso: //" + name + " <bloque> [radio]");
+                return true;
+            }
+            Block template = RegionEditor.resolve(args[0]);
+            if (template == null) {
+                sendError(sender, "Bloque desconocido para PNX: " + args[0]);
+                return true;
+            }
+            int radius = defaultRadius;
+            if (args.length == 2) {
+                radius = parseCount(sender, args[1], 1, maxRadius);
+                if (radius < 0) {
+                    return true;
+                }
+            }
+            Level level = player.getLevel();
+            int px = player.getFloorX();
+            int py = player.getFloorY();
+            int pz = player.getFloorZ();
+            int r = radius;
+            applyEdit(sender, player, () -> op.apply(level, px, py, pz, r, template), summary);
+            return true;
+        }
+    }
+
+    /** //erase: pone aire en toda la selección. */
+    public static final class EraseCommand extends Command {
+        public EraseCommand() {
+            super("/erase", "Borra (pone aire) en toda la selección", "//erase");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            Block air = RegionEditor.resolve(RegionEditor.AIR);
+            if (air == null) {
+                sendError(sender, "No se encontró el aire en PNX.");
+                return true;
+            }
+            Optional<Region> region = requireRegion(sender, player);
+            if (region.isEmpty()) {
+                return true;
+            }
+            runEdit(sender, player, region.get(), () -> RegionEditor.fill(region.get(), air), "bloques borrados");
+            return true;
+        }
+    }
+
+    /** //top y //bottom &lt;bloque&gt;: llena solo la capa superior o inferior de la selección. */
+    public static final class LayerCommand extends Command {
+        private final boolean top;
+
+        public LayerCommand(boolean top) {
+            super(top ? "/top" : "/bottom",
+                    top ? "Llena la capa superior de la selección" : "Llena la capa inferior de la selección",
+                    top ? "//top <bloque>" : "//bottom <bloque>");
+            this.top = top;
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            if (args.length < 1) {
+                sendError(sender, top ? "Uso: //top <bloque>" : "Uso: //bottom <bloque>");
+                return true;
+            }
+            Block template = RegionEditor.resolve(args[0]);
+            if (template == null) {
+                sendError(sender, "Bloque desconocido para PNX: " + args[0]);
+                return true;
+            }
+            Optional<Region> region = requireRegion(sender, player);
+            if (region.isEmpty()) {
+                return true;
+            }
+            Region r = region.get();
+            int y = top ? r.maxY() : r.minY();
+            Region layer = new Region(r.level(), r.minX(), y, r.minZ(), r.maxX(), y, r.maxZ());
+            runEdit(sender, player, layer, () -> RegionEditor.fill(layer, template),
+                    top ? "bloques en la capa superior" : "bloques en la capa inferior");
+            return true;
+        }
+    }
+
+    /** //scatter &lt;bloque&gt; &lt;porcentaje&gt; [radio]: esparce bloques al azar en el aire alrededor de ti. */
+    public static final class ScatterCommand extends Command {
+        public ScatterCommand() {
+            super("/scatter", "Esparce un bloque al azar en el aire alrededor de tu posición",
+                    "//scatter <bloque> <porcentaje> [radio]");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            if (args.length < 2 || args.length > 3) {
+                sendError(sender, "Uso: //scatter <bloque> <porcentaje> [radio]");
+                return true;
+            }
+            int percent = parseCount(sender, args[1], 1, 100);
+            if (percent < 0) {
+                return true;
+            }
+            int radius = 5;
+            if (args.length == 3) {
+                radius = parseCount(sender, args[2], 1, 30);
+                if (radius < 0) {
+                    return true;
+                }
+            }
+            String spec = percent == 100
+                    ? "100%" + args[0]
+                    : percent + "%" + args[0] + "," + (100 - percent) + "%" + RegionEditor.AIR;
+            Replace.Mask airMask;
+            Replace.BlockPattern pattern;
+            try {
+                airMask = Replace.parseMask(RegionEditor.AIR);
+                pattern = Replace.parsePattern(spec);
+            } catch (IllegalArgumentException e) {
+                sendError(sender, e.getMessage());
+                return true;
+            }
+            int px = player.getFloorX();
+            int py = player.getFloorY();
+            int pz = player.getFloorZ();
+            Region near = new Region(player.getLevel(),
+                    px - radius, py - radius, pz - radius, px + radius, py + radius, pz + radius);
+            runEdit(sender, player, near, () -> RegionEditor.replaceWith(near, airMask, pattern),
+                    "bloques esparcidos (" + percent + "%)");
+            return true;
+        }
+    }
+
+    /** //info: muestra tu posición y los bloques bajo tus pies. */
+    public static final class InfoCommand extends Command {
+        public InfoCommand() {
+            super("/info", "Muestra tu posición y el bloque bajo tus pies", "//info");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            int px = player.getFloorX();
+            int py = player.getFloorY();
+            int pz = player.getFloorZ();
+            Level level = player.getLevel();
+            Block below = level.getBlock(px, py - 1, pz);
+            Block feet = level.getBlock(px, py, pz);
+            sender.sendMessage(OK + "Posición: " + px + ", " + py + ", " + pz);
+            sender.sendMessage(OK + "Bajo tus pies: " + (below == null ? "desconocido" : below.getId()));
+            sender.sendMessage(OK + "En tus pies: " + (feet == null ? "desconocido" : feet.getId()));
+            return true;
+        }
+    }
+
     /** Ejecuta una operación que no depende de la selección y la guarda en el historial. */
     private static void applyEdit(CommandSender sender, Player player, java.util.function.Supplier<Edit> op,
             String summary) {
@@ -2062,6 +2273,17 @@ public final class Commands {
             sender.sendMessage("  //outline <bloque> - bloques en las aristas de la selección");
             sender.sendMessage("  //torus <bloque> [radio mayor] [radio menor] - dona horizontal centrada en ti (5 y 2 por defecto)");
             sender.sendMessage("  //removenear <bloque> [radio] - quitar un tipo de bloque alrededor de ti (radio 10 por defecto)");
+            sender.sendMessage("  //cube <bloque> [radio] - cubo sólido centrado en ti (radio 3 por defecto)");
+            sender.sendMessage("  //hcube <bloque> [radio] - cubo hueco centrado en ti (radio 3 por defecto)");
+            sender.sendMessage("  //dome <bloque> [radio] - cúpula sólida sobre tus pies (radio 5 por defecto)");
+            sender.sendMessage("  //ring <bloque> [radio] - anillo plano a tu altura, grosor 1 (radio 5 por defecto)");
+            sender.sendMessage("  //hpyramid <bloque> [tamaño] - pirámide hueca centrada en ti (tamaño 5 por defecto)");
+            sender.sendMessage("  //erase - pone aire en toda la selección");
+            sender.sendMessage("  //top <bloque> - llena la capa superior de la selección");
+            sender.sendMessage("  //bottom <bloque> - llena la capa inferior de la selección");
+            sender.sendMessage("  //scatter <bloque> <porcentaje> [radio] - esparce bloques al azar en el aire (radio 5 por defecto)");
+            sender.sendMessage("  //info - muestra tu posición y el bloque bajo tus pies");
+            sender.sendMessage("  //fawehelp - muestra esta lista");
             sender.sendMessage("  //move <cantidad> <n|s|e|w|u|d> - mover la selección");
             sender.sendMessage("  //stack <cantidad> <n|s|e|w|u|d> - repetir la selección");
             sender.sendMessage("  //overlay <bloque> - poner un bloque sobre la superficie");

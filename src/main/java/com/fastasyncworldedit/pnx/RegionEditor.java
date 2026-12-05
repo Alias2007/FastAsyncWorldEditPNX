@@ -412,6 +412,102 @@ public final class RegionEditor {
         return new Edit(level, volume, log);
     }
 
+    /** Lado del cubo de radio r: 2r+1. Comprueba que el volumen no supere MAX_VOLUME. */
+    private static long checkedCubeVolume(int radius, String what) {
+        long side = 2L * radius + 1;
+        long volume = side * side * side;
+        if (volume > MAX_VOLUME) {
+            throw new IllegalArgumentException(what + " es demasiado grande (máximo " + MAX_VOLUME + " bloques).");
+        }
+        return volume;
+    }
+
+    /** Cubo sólido de lado 2r+1 centrado en (cx, cy, cz). */
+    public static Edit cube(Level level, int cx, int cy, int cz, int radius, Block template) {
+        long volume = checkedCubeVolume(radius, "El cubo");
+        List<Change> log = new ArrayList<>();
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dy = -radius; dy <= radius; dy++) {
+                for (int dz = -radius; dz <= radius; dz++) {
+                    place(level, log, cx + dx, cy + dy, cz + dz, template);
+                }
+            }
+        }
+        return new Edit(level, volume, log);
+    }
+
+    /** Cubo hueco: solo la cáscara exterior del cubo de radio r. */
+    public static Edit hollowCube(Level level, int cx, int cy, int cz, int radius, Block template) {
+        long volume = checkedCubeVolume(radius, "El cubo");
+        List<Change> log = new ArrayList<>();
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dy = -radius; dy <= radius; dy++) {
+                for (int dz = -radius; dz <= radius; dz++) {
+                    if (Math.max(Math.abs(dx), Math.max(Math.abs(dy), Math.abs(dz))) == radius) {
+                        place(level, log, cx + dx, cy + dy, cz + dz, template);
+                    }
+                }
+            }
+        }
+        return new Edit(level, volume, log);
+    }
+
+    /** Media esfera sólida por encima de (cx, cy, cz): la mitad con dy >= 0. */
+    public static Edit dome(Level level, int cx, int cy, int cz, int radius, Block template) {
+        long volume = checkedCubeVolume(radius, "La cúpula");
+        List<Change> log = new ArrayList<>();
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dy = 0; dy <= radius; dy++) {
+                for (int dz = -radius; dz <= radius; dz++) {
+                    if (dx * dx + dy * dy + dz * dz <= radius * radius) {
+                        place(level, log, cx + dx, cy + dy, cz + dz, template);
+                    }
+                }
+            }
+        }
+        return new Edit(level, volume, log);
+    }
+
+    /** Anillo plano en la capa cy: entre radio r y radio r - grosor. */
+    public static Edit ring(Level level, int cx, int cy, int cz, int radius, int thickness, Block template) {
+        long volume = checkedCubeVolume(radius, "El anillo");
+        int inner = (radius - thickness) * (radius - thickness);
+        List<Change> log = new ArrayList<>();
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dz = -radius; dz <= radius; dz++) {
+                int d2 = dx * dx + dz * dz;
+                if (d2 <= radius * radius && (radius - thickness < 0 || d2 > inner)) {
+                    place(level, log, cx + dx, cy, cz + dz, template);
+                }
+            }
+        }
+        return new Edit(level, volume, log);
+    }
+
+    /** Pirámide hueca: solo el perímetro de cada capa, sin base ni relleno. */
+    public static Edit hollowPyramid(Level level, int cx, int cy, int cz, int size, Block template) {
+        long volume = 0;
+        for (int layer = 0; layer < size; layer++) {
+            long side = 2L * (size - layer) - 1;
+            volume += side * side;
+        }
+        if (volume > MAX_VOLUME) {
+            throw new IllegalArgumentException("La pirámide es demasiado grande (máximo " + MAX_VOLUME + " bloques).");
+        }
+        List<Change> log = new ArrayList<>();
+        for (int layer = 0; layer < size; layer++) {
+            int half = size - 1 - layer;
+            for (int x = cx - half; x <= cx + half; x++) {
+                for (int z = cz - half; z <= cz + half; z++) {
+                    if (Math.abs(x - cx) == half || Math.abs(z - cz) == half) {
+                        place(level, log, x, cy + layer, z, template);
+                    }
+                }
+            }
+        }
+        return new Edit(level, volume, log);
+    }
+
     /** Dibuja una línea de bloques entre dos puntos. */
     public static Edit line(Level level, int x1, int y1, int z1, int x2, int y2, int z2, Block template) {
         List<int[]> points = linePoints(x1, y1, z1, x2, y2, z2);

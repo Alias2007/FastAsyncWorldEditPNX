@@ -32,6 +32,16 @@ Plugin inicial de edición de mundo para PowerNukkitX (rama master, API `3.0.6`)
 | `//outline <bloque>` | Pone bloques solo en las aristas de la selección (12 bordes y 8 esquinas de la caja), sin tocar las caras |
 | `//torus <bloque> [radio mayor] [radio menor]` | Dona horizontal centrada en tu posición (radio mayor 5 y menor 2 por defecto; máximos 30 y 15) |
 | `//removenear <bloque> [radio]` | Quita todos los bloques de ese tipo en un cubo alrededor de tu posición (radio 10 por defecto, máximo 50). `*` quita todo lo que no es aire |
+| `//cube <bloque> [radio]` | Cubo sólido centrado en tu posición (radio 3 por defecto, máximo 30) |
+| `//hcube <bloque> [radio]` | Cubo hueco (solo la cáscara) centrado en tu posición (radio 3 por defecto, máximo 30) |
+| `//dome <bloque> [radio]` | Cúpula sólida: media esfera sobre tus pies (radio 5 por defecto, máximo 30) |
+| `//ring <bloque> [radio]` | Anillo plano a tu altura, centrado en ti, con grosor 1 (radio 5 por defecto, máximo 30) |
+| `//hpyramid <bloque> [tamaño]` | Pirámide hueca (solo el perímetro de cada capa) centrada en tu posición (tamaño 5 por defecto, máximo 30) |
+| `//erase` | Pone aire en toda la selección |
+| `//top <bloque>` | Llena solo la capa superior de la selección |
+| `//bottom <bloque>` | Llena solo la capa inferior de la selección |
+| `//scatter <bloque> <porcentaje> [radio]` | Esparce el bloque al azar en el aire de un cubo alrededor de ti. El porcentaje (1 a 100) es la probabilidad de cada celda de aire (radio 5 por defecto, máximo 30) |
+| `//info` | Muestra tu posición y los bloques bajo tus pies y en tus pies |
 | `//move <cantidad> <n\|s\|e\|w\|u\|d>` | Mueve la selección hasta 256 bloques en una dirección y deja aire donde estaba |
 | `//stack <cantidad> <n\|s\|e\|w\|u\|d>` | Repite la selección a continuación en una dirección (hasta 64 veces) |
 | `//overlay <bloque>` | Pone un bloque encima de la superficie de cada columna de la selección, si el hueco está libre |
