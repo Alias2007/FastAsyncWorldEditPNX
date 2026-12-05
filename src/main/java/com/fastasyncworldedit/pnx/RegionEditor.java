@@ -193,23 +193,95 @@ public final class RegionEditor {
         return total;
     }
 
-    /** Restaura los bloques anteriores de una operación, en orden inverso. */
-    public static int undo(Edit edit) {
-        int restored = 0;
-        for (int i = edit.changes().size() - 1; i >= 0; i--) {
-            Change c = edit.changes().get(i);
+    /**
+     * Restaura los bloques anteriores de una operación y devuelve la operación inversa
+     * (con lo que había antes de restaurar), para poder rehacerla.
+     */
+    public static Edit restore(Edit edit) {
+        List<Change> changes = edit.changes();
+        Level level = edit.level();
+        Block[] current = new Block[changes.size()];
+        for (int i = 0; i < changes.size(); i++) {
+            Change c = changes.get(i);
+            Block b = read(level, c.x(), c.y(), c.z());
+            current[i] = b == null ? null : b.clone();
+        }
+        List<Change> inverse = new ArrayList<>(changes.size());
+        for (int i = 0; i < changes.size(); i++) {
+            Change c = changes.get(i);
+            inverse.add(new Change(c.x(), c.y(), c.z(), current[i]));
+        }
+        for (int i = changes.size() - 1; i >= 0; i--) {
+            Change c = changes.get(i);
             if (c.before() == null) {
                 continue;
             }
             try {
-                if (edit.level().setBlock(c.x(), c.y(), c.z(), c.before().clone(), true, false)) {
-                    restored++;
-                }
+                level.setBlock(c.x(), c.y(), c.z(), c.before().clone(), true, false);
             } catch (RuntimeException ignored) {
                 // Un bloque que no se puede restaurar no detiene el resto.
             }
         }
-        return restored;
+        return new Edit(level, edit.scanned(), inverse);
+    }
+
+    /** Mueve el contenido de la región {@code (dx, dy, dz)} bloques y deja {@code air} donde estaba. */
+    public static Edit move(Region region, int dx, int dy, int dz, Block air) {
+        checkVolume(region);
+        Clipboard.Clip clip = Clipboard.copy(region, region.minX(), region.minY(), region.minZ());
+        Edit cleared = fill(region, air);
+        Edit pasted = Clipboard.paste(clip, region.level(),
+                region.minX() + dx, region.minY() + dy, region.minZ() + dz);
+        List<Change> all = new ArrayList<>(cleared.changes());
+        all.addAll(pasted.changes());
+        return new Edit(region.level(), region.volume(), all);
+    }
+
+    /** Repite la región {@code count} veces en la dirección (dx, dy, dz), pegada una junto a otra. */
+    public static Edit stack(Region region, int dx, int dy, int dz, int count) {
+        checkVolume(region);
+        Clipboard.Clip clip = Clipboard.copy(region, region.minX(), region.minY(), region.minZ());
+        long total = clip.volume() * count;
+        if (total > MAX_VOLUME) {
+            throw new IllegalArgumentException("El apilado produciría " + total + " bloques; el máximo es "
+                    + MAX_VOLUME + ".");
+        }
+        List<Change> all = new ArrayList<>();
+        for (int i = 1; i <= count; i++) {
+            Edit step = Clipboard.paste(clip, region.level(),
+                    region.minX() + dx * clip.sizeX() * i,
+                    region.minY() + dy * clip.sizeY() * i,
+                    region.minZ() + dz * clip.sizeZ() * i);
+            all.addAll(step.changes());
+        }
+        return new Edit(region.level(), total, all);
+    }
+
+    /** Pone {@code block} encima del bloque no-aire más alto de cada columna, si el hueco está libre. */
+    public static Edit overlay(Region region, Block block) {
+        checkVolume(region);
+        Level level = region.level();
+        List<Change> log = new ArrayList<>();
+        for (int x = region.minX(); x <= region.maxX(); x++) {
+            for (int z = region.minZ(); z <= region.maxZ(); z++) {
+                for (int y = region.maxY(); y >= region.minY(); y--) {
+                    Block top = read(level, x, y, z);
+                    if (top == null || isAir(top)) {
+                        continue;
+                    }
+                    Block above = read(level, x, y + 1, z);
+                    if (above != null && isAir(above)) {
+                        place(level, log, x, y + 1, z, block);
+                    }
+                    break;
+                }
+            }
+        }
+        return new Edit(level, region.volume(), log);
+    }
+
+    private static boolean isAir(Block block) {
+        return RegionEditor.AIR.equals(block.getId());
     }
 
     private static Block read(Level level, int x, int y, int z) {

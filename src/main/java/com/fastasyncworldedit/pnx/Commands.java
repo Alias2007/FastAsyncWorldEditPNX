@@ -40,6 +40,7 @@ public final class Commands {
                 new WandCommand(), new BrushCommand(),
                 new ShapeCommand("sphere", Brush.Shape.SPHERE), new ShapeCommand("cyl", Brush.Shape.CYLINDER),
                 new HollowCommand(), new FlipCommand(),
+                new MoveCommand(), new StackCommand(), new OverlayCommand(), new RedoCommand(),
                 new FaweHelpCommand()
         };
     }
@@ -398,15 +399,161 @@ public final class Commands {
             if (player == null) {
                 return true;
             }
-            Optional<Edit> edit = History.pop(player.getName());
+            Optional<Edit> edit = History.popUndo(player.getName());
             if (edit.isEmpty()) {
                 sendError(sender, "No hay operaciones para deshacer.");
                 return true;
             }
-            int restored = RegionEditor.undo(edit.get());
-            sender.sendMessage(OK + "Deshechos " + fmt(restored) + " bloques");
+            Edit inverse = RegionEditor.restore(edit.get());
+            History.pushRedo(player.getName(), inverse);
+            sender.sendMessage(OK + "Deshechos " + fmt(inverse.changed()) + " bloques (usa //redo para rehacer)");
             return true;
         }
+    }
+
+    public static final class RedoCommand extends Command {
+        public RedoCommand() {
+            super("/redo", "Rehace la última operación deshecha", "//redo");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            Optional<Edit> edit = History.popRedo(player.getName());
+            if (edit.isEmpty()) {
+                sendError(sender, "No hay operaciones para rehacer.");
+                return true;
+            }
+            Edit inverse = RegionEditor.restore(edit.get());
+            History.pushUndo(player.getName(), inverse);
+            sender.sendMessage(OK + "Rehechos " + fmt(inverse.changed()) + " bloques");
+            return true;
+        }
+    }
+
+    // ---------- movimiento y patrones ----------
+
+    /** //move <cantidad> <dirección>: mueve la selección y deja aire donde estaba. */
+    public static final class MoveCommand extends Command {
+        public MoveCommand() {
+            super("/move", "Mueve la selección en una dirección", "//move <cantidad> <n|s|e|w|u|d>");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            if (args.length != 2) {
+                sendError(sender, "Uso: //move <cantidad> <n|s|e|w|u|d>");
+                return true;
+            }
+            int n = parseCount(sender, args[0], 1, 256);
+            if (n < 0) {
+                return true;
+            }
+            Direction dir = Direction.parse(args[1]);
+            if (dir == null) {
+                sendError(sender, "Dirección desconocida: " + args[1] + " (usa n, s, e, w, u o d).");
+                return true;
+            }
+            Optional<Region> region = requireRegion(sender, player);
+            if (region.isEmpty()) {
+                return true;
+            }
+            Block air = RegionEditor.resolve(RegionEditor.AIR);
+            runEdit(sender, player, region.get(),
+                    () -> RegionEditor.move(region.get(), dir.dx * n, dir.dy * n, dir.dz * n, air),
+                    "bloques movidos " + n + " hacia " + dir.label);
+            return true;
+        }
+    }
+
+    /** //stack <cantidad> <dirección>: repite la selección a continuación en una dirección. */
+    public static final class StackCommand extends Command {
+        public StackCommand() {
+            super("/stack", "Repite la selección a continuación en una dirección", "//stack <cantidad> <n|s|e|w|u|d>");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            if (args.length != 2) {
+                sendError(sender, "Uso: //stack <cantidad> <n|s|e|w|u|d>");
+                return true;
+            }
+            int n = parseCount(sender, args[0], 1, 64);
+            if (n < 0) {
+                return true;
+            }
+            Direction dir = Direction.parse(args[1]);
+            if (dir == null) {
+                sendError(sender, "Dirección desconocida: " + args[1] + " (usa n, s, e, w, u o d).");
+                return true;
+            }
+            Optional<Region> region = requireRegion(sender, player);
+            if (region.isEmpty()) {
+                return true;
+            }
+            runEdit(sender, player, region.get(),
+                    () -> RegionEditor.stack(region.get(), dir.dx, dir.dy, dir.dz, n),
+                    "bloques apilados " + n + " veces hacia " + dir.label);
+            return true;
+        }
+    }
+
+    /** //overlay <bloque>: pone el bloque encima de la superficie de cada columna. */
+    public static final class OverlayCommand extends Command {
+        public OverlayCommand() {
+            super("/overlay", "Pone un bloque encima de la superficie de la selección", "//overlay <bloque>");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            if (args.length < 1) {
+                sendError(sender, "Uso: //overlay <bloque>");
+                return true;
+            }
+            Block template = RegionEditor.resolve(args[0]);
+            if (template == null) {
+                sendError(sender, "Bloque desconocido para PNX: " + args[0]);
+                return true;
+            }
+            Optional<Region> region = requireRegion(sender, player);
+            if (region.isEmpty()) {
+                return true;
+            }
+            runEdit(sender, player, region.get(), () -> RegionEditor.overlay(region.get(), template),
+                    "bloques puestos sobre la superficie con " + args[0]);
+            return true;
+        }
+    }
+
+    /** @return el número entre min y max, o -1 si no es válido (y envía el error). */
+    private static int parseCount(CommandSender sender, String text, int min, int max) {
+        int value;
+        try {
+            value = Integer.parseInt(text);
+        } catch (NumberFormatException e) {
+            sendError(sender, "La cantidad debe ser un número entero.");
+            return -1;
+        }
+        if (value < min || value > max) {
+            sendError(sender, "La cantidad debe estar entre " + min + " y " + max + ".");
+            return -1;
+        }
+        return value;
     }
 
     // ---------- hacha ----------
@@ -729,6 +876,10 @@ public final class Commands {
             sender.sendMessage("  //fixblock [bloque] - reparar bloques con id no válido");
             sender.sendMessage("  //copy, //cut, //paste - portapapeles");
             sender.sendMessage("  //undo - deshacer la última operación");
+            sender.sendMessage("  //redo - rehacer la última operación deshecha");
+            sender.sendMessage("  //move <cantidad> <n|s|e|w|u|d> - mover la selección");
+            sender.sendMessage("  //stack <cantidad> <n|s|e|w|u|d> - repetir la selección");
+            sender.sendMessage("  //overlay <bloque> - poner un bloque sobre la superficie");
             sender.sendMessage("  //wand - hacha de selección (click izquierdo = pos1, derecho = pos2)");
             sender.sendMessage("  //sphere, //cyl <bloque> [radio] - esfera o cilindro en tu posición");
             sender.sendMessage("  //hollow - vaciar el interior de la selección");
