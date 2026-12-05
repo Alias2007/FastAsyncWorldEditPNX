@@ -93,9 +93,7 @@ y deja `mavenLocal()` como primer repositorio, que ya está configurado.
 
 ## Limitaciones
 
-- Esto **no es un port completo de FAWE**. El repositorio original tiene unos 1 400 archivos de core
-  y cuatro plataformas Java (Bukkit, Sponge, Fabric, Forge); no hay equivalentes para máscaras, patrones,
-  brochas, undo ni esquemas en esta versión.
+- Esto **no es un port completo de FAWE**. El repositorio original tiene un core mucho más amplio y varias plataformas Java. Esta implementación PNX incluye herramientas propias de edición y un soporte básico de esquemas NBT; no replica todas las máscaras, patrones, operaciones, estados de bloque ni datos de entidades de WorldEdit/FAWE.
 - No hay permisos: cualquier jugador puede usar los comandos.
 - Formas de la brocha: esfera (radio r), cilindro vertical (radio r, altura 2r+1) y cubo (lado 2r+1). Son las de WorldEdit solo en nombre: las formas no son idénticas.
 - Los esquemas se guardan como `.schematic` NBT clásico MCEdit/WorldEdit y se pueden cargar desde `.schematic` o Sponge `.schem` v2/v3. El guardado clásico dispone de una tabla de equivalencias de bloques antiguos; los bloques modernos sin equivalente se sustituyen por piedra y se informa el total. El portapapeles actual conserva el tipo de bloque, pero no restaura estados completos (orientación, conexiones y variantes), inventarios de cofres, textos de carteles, block entities ni entidades.
