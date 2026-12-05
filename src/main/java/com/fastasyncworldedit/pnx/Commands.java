@@ -2145,6 +2145,10 @@ public final class Commands {
                 return true;
             }
             sender.sendMessage(OK + "Id: " + hand.getId());
+            sender.sendMessage(OK + "ID numérica (runtime): " + hand.getRuntimeId());
+            if (hand.isBlock()) {
+                sender.sendMessage(OK + "Id del bloque: " + hand.getBlockId());
+            }
             if (hand.getDamage() != 0) {
                 sender.sendMessage(OK + "Metadato (daño): " + hand.getDamage());
             }
@@ -2311,7 +2315,7 @@ public final class Commands {
             sender.sendMessage("  //bottom <bloque> - llena la capa inferior de la selección");
             sender.sendMessage("  //scatter <bloque> <porcentaje> [radio] - esparce bloques al azar en el aire (radio 5 por defecto)");
             sender.sendMessage("  //info - muestra tu posición y el bloque bajo tus pies");
-            sender.sendMessage("  //itemid - muestra el id del item que tienes en la mano");
+            sender.sendMessage("  //itemid - muestra el id del item en la mano (texto, numérica, bloque, metadato y nombre)");
             sender.sendMessage("  //fawehelp - muestra esta lista");
             sender.sendMessage("  //move <cantidad> <n|s|e|w|u|d> - mover la selección");
             sender.sendMessage("  //stack <cantidad> <n|s|e|w|u|d> - repetir la selección");

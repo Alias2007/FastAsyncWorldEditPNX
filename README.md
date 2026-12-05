@@ -42,7 +42,7 @@ Plugin inicial de edición de mundo para PowerNukkitX (rama master, API `3.0.6`)
 | `//bottom <bloque>` | Llena solo la capa inferior de la selección |
 | `//scatter <bloque> <porcentaje> [radio]` | Esparce el bloque al azar en el aire de un cubo alrededor de ti. El porcentaje (1 a 100) es la probabilidad de cada celda de aire (radio 5 por defecto, máximo 30) |
 | `//info` | Muestra tu posición y los bloques bajo tus pies y en tus pies |
-| `//itemid` | Muestra el id del item que tienes en la mano, con su metadato y nombre personalizado si los tiene (por ejemplo `minecraft:wooden_axe`) |
+| `//itemid` | Muestra los ids del item que tienes en la mano: el texto (por ejemplo `minecraft:wooden_axe`), la numérica de runtime y, si es un bloque, su id de bloque. También muestra el metadato y el nombre personalizado si los tiene |
 | `//move <cantidad> <n\|s\|e\|w\|u\|d>` | Mueve la selección hasta 256 bloques en una dirección y deja aire donde estaba |
 | `//stack <cantidad> <n\|s\|e\|w\|u\|d>` | Repite la selección a continuación en una dirección (hasta 64 veces) |
 | `//overlay <bloque>` | Pone un bloque encima de la superficie de cada columna de la selección, si el hueco está libre |
