@@ -8,6 +8,12 @@ import org.powernukkitx.block.Block;
 import org.powernukkitx.command.Command;
 import org.powernukkitx.command.CommandSender;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -29,6 +35,7 @@ public final class Commands {
                 new SetCommand(), new ReplaceCommand(), new WallsCommand(), new CountCommand(),
                 new FixBlockCommand(),
                 new CopyCommand(), new CutCommand(), new PasteCommand(), new UndoCommand(),
+                new SchemCommand("schem"), new SchemCommand("schematic"),
                 new FaweHelpCommand()
         };
     }
@@ -396,6 +403,93 @@ public final class Commands {
         }
     }
 
+    // ---------- esquemas ----------
+
+    /** //schem y //schematic: save, load, list, delete. */
+    public static final class SchemCommand extends Command {
+        private static final String USAGE = "//%s <save|load|list|delete> [nombre]";
+
+        public SchemCommand(String name) {
+            super("/" + name, "Guarda, carga, lista y borra esquemas", String.format(USAGE, name));
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            File dataFolder = FastAsyncWorldEditPNX.INSTANCE.getDataFolder();
+            String action = args.length > 0 ? args[0].toLowerCase(Locale.ROOT) : "";
+            try {
+                switch (action) {
+                    case "list" -> {
+                        List<String> names = Schematics.list(dataFolder);
+                        sender.sendMessage(names.isEmpty()
+                                ? OK + "No hay esquemas guardados."
+                                : OK + "Esquemas: " + String.join(", ", names));
+                    }
+                    case "save" -> {
+                        String name = requireName(sender, args);
+                        if (name == null) {
+                            return true;
+                        }
+                        Optional<Clipboard.Clip> clip = Clipboard.get(player.getName());
+                        if (clip.isEmpty()) {
+                            sendError(sender, "El portapapeles está vacío. Usa //copy o //cut primero.");
+                            return true;
+                        }
+                        Schematics.save(Schematics.file(dataFolder, name), clip.get());
+                        sender.sendMessage(OK + "Esquema '" + name + "' guardado ("
+                                + fmt(clip.get().volume()) + " bloques)");
+                    }
+                    case "load" -> {
+                        String name = requireName(sender, args);
+                        if (name == null) {
+                            return true;
+                        }
+                        Path file = Schematics.file(dataFolder, name);
+                        if (!Files.exists(file)) {
+                            sendError(sender, "No existe el esquema '" + name + "'.");
+                            return true;
+                        }
+                        Clipboard.Clip clip = Schematics.load(file);
+                        Clipboard.set(player.getName(), clip);
+                        sender.sendMessage(OK + "Esquema '" + name + "' cargado en el portapapeles ("
+                                + fmt(clip.volume()) + " bloques). Usa //paste para pegarlo.");
+                    }
+                    case "delete" -> {
+                        String name = requireName(sender, args);
+                        if (name == null) {
+                            return true;
+                        }
+                        boolean deleted = Files.deleteIfExists(Schematics.file(dataFolder, name));
+                        sender.sendMessage(deleted
+                                ? OK + "Esquema '" + name + "' borrado."
+                                : ERR + "No existe el esquema '" + name + "'.");
+                    }
+                    default -> sender.sendMessage(ERR + "Uso: " + String.format(USAGE, commandLabel));
+                }
+            } catch (IOException e) {
+                sendError(sender, "Error al leer o escribir el esquema: " + e.getMessage());
+            }
+            return true;
+        }
+
+        /** @return el nombre (args[1]) si es válido; si no, envía el error y devuelve null. */
+        private static String requireName(CommandSender sender, String[] args) {
+            if (args.length < 2) {
+                sendError(sender, "Falta el nombre del esquema.");
+                return null;
+            }
+            if (!Schematics.isValidName(args[1])) {
+                sendError(sender, "Nombre inválido: usa solo letras, números, '_' o '-' (máximo 64).");
+                return null;
+            }
+            return args[1];
+        }
+    }
+
     // ---------- ayuda ----------
 
     public static final class FaweHelpCommand extends Command {
@@ -415,6 +509,7 @@ public final class Commands {
             sender.sendMessage("  //fixblock [bloque] - reparar bloques con id no válido");
             sender.sendMessage("  //copy, //cut, //paste - portapapeles");
             sender.sendMessage("  //undo - deshacer la última operación");
+            sender.sendMessage("  //schem save|load|list|delete <nombre> - esquemas (también //schematic)");
             return true;
         }
     }
