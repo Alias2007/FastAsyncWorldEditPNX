@@ -7,6 +7,7 @@ import org.powernukkitx.Player;
 import org.powernukkitx.block.Block;
 import org.powernukkitx.command.Command;
 import org.powernukkitx.command.CommandSender;
+import org.powernukkitx.item.Item;
 
 import java.io.File;
 import java.io.IOException;
@@ -36,6 +37,7 @@ public final class Commands {
                 new FixBlockCommand(),
                 new CopyCommand(), new CutCommand(), new PasteCommand(), new UndoCommand(),
                 new SchemCommand("schem"), new SchemCommand("schematic"),
+                new WandCommand(),
                 new FaweHelpCommand()
         };
     }
@@ -403,6 +405,30 @@ public final class Commands {
         }
     }
 
+    // ---------- hacha ----------
+
+    /** //wand: da la hacha de selección (click izquierdo = pos1, derecho = pos2). */
+    public static final class WandCommand extends Command {
+        public WandCommand() {
+            super("/wand", "Te da la hacha de selección", "//wand");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            Item[] leftovers = player.getInventory().addItem(Wand.create());
+            if (leftovers.length > 0) {
+                sendError(sender, "Tu inventario está lleno; libera un espacio y vuelve a usar //wand.");
+                return true;
+            }
+            sender.sendMessage(OK + "Recibiste la hacha. Click izquierdo = pos1, click derecho = pos2.");
+            return true;
+        }
+    }
+
     // ---------- esquemas ----------
 
     /** //schem y //schematic: save, load, list, delete. */
@@ -509,6 +535,7 @@ public final class Commands {
             sender.sendMessage("  //fixblock [bloque] - reparar bloques con id no válido");
             sender.sendMessage("  //copy, //cut, //paste - portapapeles");
             sender.sendMessage("  //undo - deshacer la última operación");
+            sender.sendMessage("  //wand - hacha de selección (click izquierdo = pos1, derecho = pos2)");
             sender.sendMessage("  //schem save|load|list|delete <nombre> - esquemas (también //schematic)");
             return true;
         }

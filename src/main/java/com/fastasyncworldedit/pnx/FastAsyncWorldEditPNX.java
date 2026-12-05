@@ -17,6 +17,7 @@ public class FastAsyncWorldEditPNX extends PluginBase {
         for (Command command : Commands.all()) {
             this.getServer().getCommandMap().register("fawe", command);
         }
+        this.getServer().getPluginManager().registerEvents(new WandListener(), this);
         this.getLogger().info("FastAsyncWorldEdit-PNX habilitado. Escribe //fawehelp para ver los comandos.");
     }
 

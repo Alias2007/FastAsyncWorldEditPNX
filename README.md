@@ -16,6 +16,7 @@ Plugin inicial de edición de mundo para PowerNukkitX (rama master, API `3.0.6`)
 | `//copy`, `//cut`, `//paste` | Portapapeles por jugador, pegado en tu posición actual |
 | `//undo` | Deshace la última operación (hasta 20 por jugador) |
 | `//schem save\|load\|list\|delete <nombre>` | Guarda, carga, lista o borra esquemas en `plugins/FastAsyncWorldEditPNX/schematics/` (también `//schematic`) |
+| `//wand` | Te da una hacha de madera con nombre "Hacha FAWE": click izquierdo marca pos1, click derecho marca pos2 (no coloca ni rompe bloques) |
 | `//fawehelp` | Lista los comandos |
 
 Los ids de bloque deben existir en el registro de PNX; si no, el comando se rechaza sin tocar el mundo.
