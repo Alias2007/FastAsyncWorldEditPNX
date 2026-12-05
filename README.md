@@ -87,9 +87,10 @@ El `.jar` queda en `build/libs/FastAsyncWorldEditPNX-0.1.0.jar`.
 
 ### Dependencia de PowerNukkitX
 
-El `build.gradle.kts` usa `com.github.PowerNukkitX:PowerNukkitX:master-SNAPSHOT` desde JitPack.
-Si JitPack no resuelve la dependencia, compila PowerNukkitX localmente (`gradle publishToMavenLocal`)
-y deja `mavenLocal()` como primer repositorio, que ya está configurado.
+El `build.gradle.kts` usa la API oficial `org.powernukkitx:server:3.0.6`
+desde el repositorio Maven oficial `https://repo.powernukkitx.org/releases`.
+No hace falta tener un JAR de servidor guardado localmente: Gradle descarga la API
+como dependencia de compilación. Se requiere conexión a Internet para resolverla.
 
 ## Limitaciones
 
