@@ -98,7 +98,7 @@ y deja `mavenLocal()` como primer repositorio, que ya está configurado.
   brochas, undo ni esquemas en esta versión.
 - No hay permisos: cualquier jugador puede usar los comandos.
 - Formas de la brocha: esfera (radio r), cilindro vertical (radio r, altura 2r+1) y cubo (lado 2r+1). Son las de WorldEdit solo en nombre: las formas no son idénticas.
-- Los esquemas se guardan como `.schematic` NBT clásico MCEdit/WorldEdit y se pueden cargar desde `.schematic` o Sponge `.schem` v2/v3. El guardado clásico dispone de una tabla de equivalencias de bloques antiguos; los bloques modernos sin equivalente se sustituyen por piedra y se informa el total. El portapapeles actual solo conserva el ID del bloque: los estados (orientación, conexiones, variantes y metadatos) no se restauran al pegar.
+- Los esquemas se guardan como `.schematic` NBT clásico MCEdit/WorldEdit y se pueden cargar desde `.schematic` o Sponge `.schem` v2/v3. El guardado clásico dispone de una tabla de equivalencias de bloques antiguos; los bloques modernos sin equivalente se sustituyen por piedra y se informa el total. El portapapeles actual conserva el tipo de bloque, pero no restaura estados completos (orientación, conexiones y variantes), inventarios de cofres, textos de carteles, block entities ni entidades.
 - Todas las operaciones se ejecutan en el hilo principal; con selecciones grandes puede haber lag.
 - El historial de `//undo` guarda copias de los bloques originales en memoria; con operaciones grandes consume bastante RAM.
 - `//fixblock` no puede mostrar el id original de un bloque no válido, porque PNX lo convierte en `BlockUnknown`
