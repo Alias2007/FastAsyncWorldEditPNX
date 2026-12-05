@@ -94,6 +94,14 @@ public final class Commands {
         sender.sendMessage(ERR + message);
     }
 
+    /** Error no previsto: se avisa al jugador y se deja el detalle en la consola del servidor. */
+    private static void sendInternalError(CommandSender sender, RuntimeException e) {
+        System.err.println("[FAWE] Error inesperado en un comando: " + e);
+        e.printStackTrace();
+        String detail = e.getMessage() == null ? "" : " - " + e.getMessage();
+        sendError(sender, "Error interno (" + e.getClass().getSimpleName() + ")" + detail);
+    }
+
     /** Aplica una operación sobre la región y la guarda en el historial. */
     private static void runEdit(CommandSender sender, Player player, Region region, java.util.function.Supplier<Edit> op,
             String summary) {
@@ -103,6 +111,8 @@ public final class Commands {
             sender.sendMessage(OK + fmt(edit.changed()) + " " + summary + " (revisados " + fmt(edit.scanned()) + ")");
         } catch (IllegalArgumentException e) {
             sendError(sender, e.getMessage());
+        } catch (RuntimeException e) {
+            sendInternalError(sender, e);
         }
     }
 
@@ -2168,6 +2178,8 @@ public final class Commands {
             sender.sendMessage(OK + fmt(edit.changed()) + " " + summary + " (revisados " + fmt(edit.scanned()) + ")");
         } catch (IllegalArgumentException e) {
             sendError(sender, e.getMessage());
+        } catch (RuntimeException e) {
+            sendInternalError(sender, e);
         }
     }
 

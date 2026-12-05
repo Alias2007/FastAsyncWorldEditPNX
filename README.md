@@ -17,7 +17,7 @@ Plugin inicial de edición de mundo para PowerNukkitX (rama master, API `3.0.6`)
 | `//rotate <90\|180\|270>` | Gira el portapapeles alrededor del eje vertical |
 | `//flipclip <x\|y\|z>` | Voltea el portapapeles a lo largo de un eje |
 | `//clearclipboard` | Borra el portapapeles |
-| `//undo [n]` | Deshace la última operación, o las `n` últimas (hasta 20 por jugador) |
+| `//undo [n]` | Deshace la última operación, o las `n` últimas (hasta 20 por jugador, y como máximo 2 millones de bloques guardados) |
 | `//redo [n]` | Rehace la última operación deshecha, o las `n` últimas. Una operación nueva borra lo que se podía rehacer |
 | `//replacenear <radio> [de] <a>` | Reemplaza bloques en un cubo alrededor de tu posición (radio 1 a 50) |
 | `//extinguish [radio]` | Quita el fuego y el fuego de alma en un cubo alrededor de tu posición (radio 20 por defecto, máximo 50) |
@@ -98,7 +98,7 @@ La versión de API del servidor objetivo sigue siendo 3.0.6; esta coordenada es 
 - Formas de la brocha: esfera (radio r), cilindro vertical (radio r, altura 2r+1) y cubo (lado 2r+1). Son las de WorldEdit solo en nombre: las formas no son idénticas.
 - Los esquemas se guardan como `.schematic` NBT clásico MCEdit/WorldEdit y se pueden cargar desde `.schematic` o Sponge `.schem` v2/v3. El guardado clásico dispone de una tabla de equivalencias de bloques antiguos; los bloques modernos sin equivalente se sustituyen por piedra y se informa el total. El portapapeles actual conserva el tipo de bloque, pero no restaura estados completos (orientación, conexiones y variantes), inventarios de cofres, textos de carteles, block entities ni entidades.
 - Todas las operaciones se ejecutan en el hilo principal; con selecciones grandes puede haber lag.
-- El historial de `//undo` guarda copias de los bloques originales en memoria; con operaciones grandes consume bastante RAM.
+- El historial de `//undo` guarda copias de los bloques originales en memoria. Se limita a 20 operaciones y a 2 millones de bloques por pila; la operación más reciente siempre se conserva aunque supere ese tope. Al salir del servidor se borran la selección, el portapapeles, el historial y la simetría del jugador.
 - `//fixblock` no puede mostrar el id original de un bloque no válido, porque PNX lo convierte en `BlockUnknown`
   al cargarlo; solo informa cuántos reemplazó.
 - No probado contra un servidor real. El código compila contra stubs de las clases de PNX que usa (firmas comprobadas en el código fuente de PNX master), pero no se ha compilado contra el jar real ni ejecutado en un servidor.

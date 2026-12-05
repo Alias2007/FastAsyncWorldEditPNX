@@ -15,6 +15,12 @@ public final class History {
     /** Operaciones guardadas por jugador. */
     public static final int MAX_ENTRIES = 20;
 
+    /**
+     * Bloques cambiados guardados por pila de cada jugador. Evita que 20 operaciones grandes
+     * ocupen varios gigas de memoria. La operación más reciente siempre se conserva.
+     */
+    public static final long MAX_TOTAL_CHANGES = 2_000_000L;
+
     private static final Map<String, Deque<RegionEditor.Edit>> UNDO = new ConcurrentHashMap<>();
     private static final Map<String, Deque<RegionEditor.Edit>> REDO = new ConcurrentHashMap<>();
 
@@ -33,17 +39,31 @@ public final class History {
     public static synchronized void pushUndo(String player, RegionEditor.Edit edit) {
         Deque<RegionEditor.Edit> deque = UNDO.computeIfAbsent(player, k -> new ArrayDeque<>());
         deque.push(edit);
-        while (deque.size() > MAX_ENTRIES) {
-            deque.removeLast();
-        }
+        trim(deque);
     }
 
     public static synchronized void pushRedo(String player, RegionEditor.Edit edit) {
         Deque<RegionEditor.Edit> deque = REDO.computeIfAbsent(player, k -> new ArrayDeque<>());
         deque.push(edit);
+        trim(deque);
+    }
+
+    /** Quita las operaciones más antiguas hasta cumplir el tope de operaciones y de bloques. */
+    private static void trim(Deque<RegionEditor.Edit> deque) {
         while (deque.size() > MAX_ENTRIES) {
             deque.removeLast();
         }
+        while (deque.size() > 1 && totalChanges(deque) > MAX_TOTAL_CHANGES) {
+            deque.removeLast();
+        }
+    }
+
+    private static long totalChanges(Deque<RegionEditor.Edit> deque) {
+        long total = 0;
+        for (RegionEditor.Edit edit : deque) {
+            total += edit.changed();
+        }
+        return total;
     }
 
     public static synchronized Optional<RegionEditor.Edit> popUndo(String player) {
