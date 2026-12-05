@@ -120,15 +120,33 @@ public final class Schematics {
      */
     public static LoadResult load(Path file, Block fallback) throws IOException {
         Map<String, Object> root = NbtIO.read(file);
+        // Sponge v3 especifica un compound "Schematic" dentro del compound NBT raíz.
+        // También aceptamos los archivos comunes cuyo compound de datos es la propia raíz.
+        Map<String, Object> nestedSchematic = compound(root.get("Schematic"));
+        if (nestedSchematic != null) {
+            root = nestedSchematic;
+        }
         if (root.get("Blocks") instanceof byte[] && root.containsKey("Width")) {
+            Object materials = root.get("Materials");
+            if (materials instanceof String name && !"Alpha".equalsIgnoreCase(name)) {
+                throw new IOException("el .schematic clásico debe usar Materials=Alpha");
+            }
             return loadMcEdit(root, fallback);
         }
 
         Map<String, Object> spongeBlocks = compound(root.get("Blocks"));
         Map<String, Object> palette = compound(root.get("Palette"));
+        if (palette == null) {
+            palette = compound(root.get("BlockPalette"));
+        }
         Object blockData = root.get("BlockData");
-        if (palette == null && spongeBlocks != null) {
-            palette = compound(spongeBlocks.get("Palette"));
+        if (spongeBlocks != null) {
+            if (palette == null) {
+                palette = compound(spongeBlocks.get("Palette"));
+            }
+            if (palette == null) {
+                palette = compound(spongeBlocks.get("BlockPalette"));
+            }
             blockData = spongeBlocks.get("Data");
         }
         if (palette != null && blockData instanceof byte[] bytes) {
@@ -185,9 +203,9 @@ public final class Schematics {
 
     private static LoadResult loadSponge(Map<String, Object> root, Map<String, Object> palette,
             byte[] encoded, Block fallback) throws IOException {
-        int sx = number(root.get("Width"), "Width");
-        int sy = number(root.get("Height"), "Height");
-        int sz = number(root.get("Length"), "Length");
+        int sx = unsignedDimension(root.get("Width"), "Width");
+        int sy = unsignedDimension(root.get("Height"), "Height");
+        int sz = unsignedDimension(root.get("Length"), "Length");
         long volume = validateDimensions(sx, sy, sz, false);
         if (palette.isEmpty() || palette.size() > MAX_PALETTE) {
             throw new IOException("paleta Sponge vacía o demasiado grande");
@@ -301,6 +319,14 @@ public final class Schematics {
             throw new IOException("falta o es inválido el campo NBT " + name);
         }
         return number.intValue();
+    }
+
+    /** Sponge declara Width/Height/Length como unsigned short dentro de NBT. */
+    private static int unsignedDimension(Object value, String name) throws IOException {
+        if (value instanceof Short number) {
+            return number & 0xffff;
+        }
+        return number(value, name);
     }
 
     private static int optionalNumber(Object value, int fallback) {
