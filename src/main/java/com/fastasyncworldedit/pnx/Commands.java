@@ -51,7 +51,7 @@ public final class Commands {
                 new ExtinguishCommand(), new SnowCommand(), new SmoothCommand(),
                 new PyramidCommand(), new ThawCommand(), new ClearHistoryCommand(),
                 new HollowShapeCommand("hsphere", Brush.Shape.SPHERE), new HollowShapeCommand("hcyl", Brush.Shape.CYLINDER),
-                new ConeCommand(),
+                new ConeCommand(), new OutlineCommand(), new TorusCommand(), new RemoveNearCommand(),
                 new FaweHelpCommand()
         };
     }
@@ -1793,6 +1793,129 @@ public final class Commands {
         }
     }
 
+    /** //outline &lt;bloque&gt;: contorno de aristas de la selección (sin caras). */
+    public static final class OutlineCommand extends Command {
+        public OutlineCommand() {
+            super("/outline", "Pone bloques en las aristas de la selección", "//outline <bloque>");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            if (args.length < 1) {
+                sendError(sender, "Uso: //outline <bloque>");
+                return true;
+            }
+            Block template = RegionEditor.resolve(args[0]);
+            if (template == null) {
+                sendError(sender, "Bloque desconocido para PNX: " + args[0]);
+                return true;
+            }
+            Optional<Region> region = requireRegion(sender, player);
+            if (region.isEmpty()) {
+                return true;
+            }
+            runEdit(sender, player, region.get(), () -> RegionEditor.outline(region.get(), template),
+                    "bloques en las aristas");
+            return true;
+        }
+    }
+
+    /** //torus &lt;bloque&gt; [radio mayor] [radio menor]: dona horizontal centrada en tu posición. */
+    public static final class TorusCommand extends Command {
+        public TorusCommand() {
+            super("/torus", "Construye un toro (dona) horizontal centrado en tu posición",
+                    "//torus <bloque> [radio mayor] [radio menor]");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            if (args.length < 1 || args.length > 3) {
+                sendError(sender, "Uso: //torus <bloque> [radio mayor] [radio menor]");
+                return true;
+            }
+            Block template = RegionEditor.resolve(args[0]);
+            if (template == null) {
+                sendError(sender, "Bloque desconocido para PNX: " + args[0]);
+                return true;
+            }
+            int major = 5;
+            int minor = 2;
+            if (args.length >= 2) {
+                major = parseCount(sender, args[1], 1, 30);
+                if (major < 0) {
+                    return true;
+                }
+            }
+            if (args.length == 3) {
+                minor = parseCount(sender, args[2], 1, 15);
+                if (minor < 0) {
+                    return true;
+                }
+            }
+            Level level = player.getLevel();
+            int px = player.getFloorX();
+            int py = player.getFloorY();
+            int pz = player.getFloorZ();
+            int mj = major;
+            int mn = minor;
+            applyEdit(sender, player, () -> RegionEditor.torus(level, px, py, pz, mj, mn, template),
+                    "bloques de toro");
+            return true;
+        }
+    }
+
+    /** //removenear &lt;bloque&gt; [radio]: quita todos los bloques de ese tipo alrededor de tu posición. */
+    public static final class RemoveNearCommand extends Command {
+        public RemoveNearCommand() {
+            super("/removenear", "Quita un tipo de bloque en un cubo alrededor de tu posición",
+                    "//removenear <bloque> [radio]");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            if (args.length < 1 || args.length > 2) {
+                sendError(sender, "Uso: //removenear <bloque> [radio]");
+                return true;
+            }
+            int radius = 10;
+            if (args.length == 2) {
+                radius = parseCount(sender, args[1], 1, 50);
+                if (radius < 0) {
+                    return true;
+                }
+            }
+            Replace.Mask mask;
+            Replace.BlockPattern air;
+            try {
+                mask = Replace.parseMask(args[0]);
+                air = Replace.parsePattern(RegionEditor.AIR);
+            } catch (IllegalArgumentException e) {
+                sendError(sender, e.getMessage());
+                return true;
+            }
+            int px = player.getFloorX();
+            int py = player.getFloorY();
+            int pz = player.getFloorZ();
+            Region near = new Region(player.getLevel(),
+                    px - radius, py - radius, pz - radius, px + radius, py + radius, pz + radius);
+            runEdit(sender, player, near, () -> RegionEditor.replaceWith(near, mask, air),
+                    "bloques de " + args[0] + " quitados");
+            return true;
+        }
+    }
+
     /** Ejecuta una operación que no depende de la selección y la guarda en el historial. */
     private static void applyEdit(CommandSender sender, Player player, java.util.function.Supplier<Edit> op,
             String summary) {
@@ -1936,6 +2059,9 @@ public final class Commands {
             sender.sendMessage("  //hsphere <bloque> [radio] - esfera hueca centrada en ti (radio 3 por defecto)");
             sender.sendMessage("  //hcyl <bloque> [radio] - cilindro hueco centrado en ti (radio 3 por defecto)");
             sender.sendMessage("  //cone <bloque> [radio] [altura] - cono con la base a tus pies (5 y 10 por defecto)");
+            sender.sendMessage("  //outline <bloque> - bloques en las aristas de la selección");
+            sender.sendMessage("  //torus <bloque> [radio mayor] [radio menor] - dona horizontal centrada en ti (5 y 2 por defecto)");
+            sender.sendMessage("  //removenear <bloque> [radio] - quitar un tipo de bloque alrededor de ti (radio 10 por defecto)");
             sender.sendMessage("  //move <cantidad> <n|s|e|w|u|d> - mover la selección");
             sender.sendMessage("  //stack <cantidad> <n|s|e|w|u|d> - repetir la selección");
             sender.sendMessage("  //overlay <bloque> - poner un bloque sobre la superficie");

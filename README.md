@@ -29,6 +29,9 @@ Plugin inicial de edición de mundo para PowerNukkitX (rama master, API `3.0.6`)
 | `//hsphere <bloque> [radio]` | Esfera hueca (solo la cáscara) centrada en tu posición (radio 3 por defecto, máximo 15) |
 | `//hcyl <bloque> [radio]` | Cilindro hueco (solo la cáscara) centrado en tu posición (radio 3 por defecto, máximo 15) |
 | `//cone <bloque> [radio] [altura]` | Cono sólido con la base a tus pies. El radio baja de forma lineal hasta la cima (radio 5 y altura 10 por defecto; máximos 30 y 60) |
+| `//outline <bloque>` | Pone bloques solo en las aristas de la selección (12 bordes y 8 esquinas de la caja), sin tocar las caras |
+| `//torus <bloque> [radio mayor] [radio menor]` | Dona horizontal centrada en tu posición (radio mayor 5 y menor 2 por defecto; máximos 30 y 15) |
+| `//removenear <bloque> [radio]` | Quita todos los bloques de ese tipo en un cubo alrededor de tu posición (radio 10 por defecto, máximo 50). `*` quita todo lo que no es aire |
 | `//move <cantidad> <n\|s\|e\|w\|u\|d>` | Mueve la selección hasta 256 bloques en una dirección y deja aire donde estaba |
 | `//stack <cantidad> <n\|s\|e\|w\|u\|d>` | Repite la selección a continuación en una dirección (hasta 64 veces) |
 | `//overlay <bloque>` | Pone un bloque encima de la superficie de cada columna de la selección, si el hueco está libre |

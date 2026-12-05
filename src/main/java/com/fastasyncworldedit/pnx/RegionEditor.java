@@ -363,6 +363,55 @@ public final class RegionEditor {
         return new Edit(level, volume, log);
     }
 
+    /**
+     * Contorno de aristas de la región: pone bloques donde al menos dos coordenadas están en el borde. Así quedan
+     * los 12 bordes de la caja y sus 8 esquinas, sin tocar las caras.
+     */
+    public static Edit outline(Region region, Block template) {
+        checkVolume(region);
+        Level level = region.level();
+        List<Change> log = new ArrayList<>();
+        for (int x = region.minX(); x <= region.maxX(); x++) {
+            for (int y = region.minY(); y <= region.maxY(); y++) {
+                for (int z = region.minZ(); z <= region.maxZ(); z++) {
+                    int borders = (x == region.minX() || x == region.maxX() ? 1 : 0)
+                            + (y == region.minY() || y == region.maxY() ? 1 : 0)
+                            + (z == region.minZ() || z == region.maxZ() ? 1 : 0);
+                    if (borders >= 2) {
+                        place(level, log, x, y, z, template);
+                    }
+                }
+            }
+        }
+        return new Edit(level, region.volume(), log);
+    }
+
+    /**
+     * Toro (dona) horizontal centrado en (cx, cy, cz): el anillo tiene radio mayor {@code majorR} (del centro
+     * al tubo) y radio menor {@code minorR} (el grosor del tubo).
+     *
+     * @throws IllegalArgumentException si el toro es demasiado grande
+     */
+    public static Edit torus(Level level, int cx, int cy, int cz, int majorR, int minorR, Block template) {
+        int reach = majorR + minorR;
+        long volume = (long) (2 * reach + 1) * (2 * reach + 1) * (2 * minorR + 1);
+        if (volume > MAX_VOLUME) {
+            throw new IllegalArgumentException("El toro es demasiado grande (máximo " + MAX_VOLUME + " bloques).");
+        }
+        List<Change> log = new ArrayList<>();
+        for (int dx = -reach; dx <= reach; dx++) {
+            for (int dz = -reach; dz <= reach; dz++) {
+                double ring = Math.sqrt((double) dx * dx + (double) dz * dz) - majorR;
+                for (int dy = -minorR; dy <= minorR; dy++) {
+                    if (ring * ring + (double) dy * dy <= (double) minorR * minorR) {
+                        place(level, log, cx + dx, cy + dy, cz + dz, template);
+                    }
+                }
+            }
+        }
+        return new Edit(level, volume, log);
+    }
+
     /** Dibuja una línea de bloques entre dos puntos. */
     public static Edit line(Level level, int x1, int y1, int z1, int x2, int y2, int z2, Block template) {
         List<int[]> points = linePoints(x1, y1, z1, x2, y2, z2);
