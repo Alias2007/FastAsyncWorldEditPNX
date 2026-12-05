@@ -46,6 +46,7 @@ public final class Commands {
                 new NaturalizeCommand(), new FillCommand(), new GreenCommand(),
                 new ExpandCommand(false), new ExpandCommand(true), new ShiftCommand(), new DeselCommand(),
                 new CenterCommand(), new FacesCommand(), new LineCommand(),
+                new ReplaceNearCommand(), new RotateCommand(), new FlipClipCommand(), new ClearClipboardCommand(),
                 new FaweHelpCommand()
         };
     }
@@ -393,9 +394,10 @@ public final class Commands {
         }
     }
 
+    /** //undo [n]: deshace la última operación, o las n últimas. */
     public static final class UndoCommand extends Command {
         public UndoCommand() {
-            super("/undo", "Deshace la última operación", "//undo");
+            super("/undo", "Deshace la última operación (o varias: //undo <n>)", "//undo [n]");
         }
 
         @Override
@@ -404,21 +406,39 @@ public final class Commands {
             if (player == null) {
                 return true;
             }
-            Optional<Edit> edit = History.popUndo(player.getName());
-            if (edit.isEmpty()) {
+            int times = 1;
+            if (args.length > 0) {
+                times = parseCount(sender, args[0], 1, History.MAX_ENTRIES);
+                if (times < 0) {
+                    return true;
+                }
+            }
+            int done = 0;
+            long changed = 0;
+            for (int i = 0; i < times; i++) {
+                Optional<Edit> edit = History.popUndo(player.getName());
+                if (edit.isEmpty()) {
+                    break;
+                }
+                Edit inverse = RegionEditor.restore(edit.get());
+                History.pushRedo(player.getName(), inverse);
+                changed += inverse.changed();
+                done++;
+            }
+            if (done == 0) {
                 sendError(sender, "No hay operaciones para deshacer.");
                 return true;
             }
-            Edit inverse = RegionEditor.restore(edit.get());
-            History.pushRedo(player.getName(), inverse);
-            sender.sendMessage(OK + "Deshechos " + fmt(inverse.changed()) + " bloques (usa //redo para rehacer)");
+            sender.sendMessage(OK + "Deshechas " + done + " operación(es), " + fmt(changed)
+                    + " bloques (usa //redo para rehacer)");
             return true;
         }
     }
 
+    /** //redo [n]: rehace la última operación deshecha, o las n últimas. */
     public static final class RedoCommand extends Command {
         public RedoCommand() {
-            super("/redo", "Rehace la última operación deshecha", "//redo");
+            super("/redo", "Rehace la última operación deshecha (o varias: //redo <n>)", "//redo [n]");
         }
 
         @Override
@@ -427,14 +447,147 @@ public final class Commands {
             if (player == null) {
                 return true;
             }
-            Optional<Edit> edit = History.popRedo(player.getName());
-            if (edit.isEmpty()) {
+            int times = 1;
+            if (args.length > 0) {
+                times = parseCount(sender, args[0], 1, History.MAX_ENTRIES);
+                if (times < 0) {
+                    return true;
+                }
+            }
+            int done = 0;
+            long changed = 0;
+            for (int i = 0; i < times; i++) {
+                Optional<Edit> edit = History.popRedo(player.getName());
+                if (edit.isEmpty()) {
+                    break;
+                }
+                Edit inverse = RegionEditor.restore(edit.get());
+                History.pushUndo(player.getName(), inverse);
+                changed += inverse.changed();
+                done++;
+            }
+            if (done == 0) {
                 sendError(sender, "No hay operaciones para rehacer.");
                 return true;
             }
-            Edit inverse = RegionEditor.restore(edit.get());
-            History.pushUndo(player.getName(), inverse);
-            sender.sendMessage(OK + "Rehechos " + fmt(inverse.changed()) + " bloques");
+            sender.sendMessage(OK + "Rehechas " + done + " operación(es), " + fmt(changed) + " bloques");
+            return true;
+        }
+    }
+
+    /** //replacenear &lt;radio&gt; [de] &lt;a&gt;: reemplaza bloques en un cubo alrededor de tu posición. */
+    public static final class ReplaceNearCommand extends Command {
+        public ReplaceNearCommand() {
+            super("/replacenear", "Reemplaza bloques en un cubo alrededor de tu posición",
+                    "//replacenear <radio> [de] <a>");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            if (args.length < 2 || args.length > 3) {
+                sendError(sender, "Uso: //replacenear <radio> [de] <a>");
+                return true;
+            }
+            int radius = parseCount(sender, args[0], 1, 50);
+            if (radius < 0) {
+                return true;
+            }
+            String fromSpec = args.length == 3 ? args[1] : "*";
+            String toSpec = args[args.length - 1];
+            Replace.Mask mask;
+            Replace.BlockPattern pattern;
+            try {
+                mask = Replace.parseMask(fromSpec);
+                pattern = Replace.parsePattern(toSpec);
+            } catch (IllegalArgumentException e) {
+                sendError(sender, e.getMessage());
+                return true;
+            }
+            int px = player.getFloorX();
+            int py = player.getFloorY();
+            int pz = player.getFloorZ();
+            Region near = new Region(player.getLevel(),
+                    px - radius, py - radius, pz - radius, px + radius, py + radius, pz + radius);
+            runEdit(sender, player, near, () -> RegionEditor.replaceWith(near, mask, pattern),
+                    "bloques reemplazados cerca de ti por " + toSpec);
+            return true;
+        }
+    }
+
+    /** //rotate &lt;90|180|270&gt;: gira el portapapeles alrededor del eje vertical. */
+    public static final class RotateCommand extends Command {
+        public RotateCommand() {
+            super("/rotate", "Gira el portapapeles alrededor del eje vertical", "//rotate <90|180|270>");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            if (args.length < 1 || !(args[0].equals("90") || args[0].equals("180") || args[0].equals("270"))) {
+                sendError(sender, "Uso: //rotate <90|180|270>");
+                return true;
+            }
+            Optional<Clipboard.Clip> clip = Clipboard.get(player.getName());
+            if (clip.isEmpty()) {
+                sendError(sender, "El portapapeles está vacío. Usa //copy primero.");
+                return true;
+            }
+            int turns = Integer.parseInt(args[0]) / 90;
+            Clipboard.set(player.getName(), Clipboard.rotateY(clip.get(), turns));
+            sender.sendMessage(OK + "Portapapeles girado " + args[0] + "°. Usa //paste para pegarlo.");
+            return true;
+        }
+    }
+
+    /** //flipclip &lt;x|y|z&gt;: voltea el portapapeles a lo largo de un eje. */
+    public static final class FlipClipCommand extends Command {
+        public FlipClipCommand() {
+            super("/flipclip", "Voltea el portapapeles a lo largo de un eje", "//flipclip <x|y|z>");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            if (args.length < 1 || args[0].length() != 1 || "xyz".indexOf(args[0].charAt(0)) < 0) {
+                sendError(sender, "Uso: //flipclip <x|y|z>");
+                return true;
+            }
+            Optional<Clipboard.Clip> clip = Clipboard.get(player.getName());
+            if (clip.isEmpty()) {
+                sendError(sender, "El portapapeles está vacío. Usa //copy primero.");
+                return true;
+            }
+            char axis = Character.toLowerCase(args[0].charAt(0));
+            Clipboard.set(player.getName(), Clipboard.flip(clip.get(), axis));
+            sender.sendMessage(OK + "Portapapeles volteado en el eje " + axis + ". Usa //paste para pegarlo.");
+            return true;
+        }
+    }
+
+    /** //clearclipboard: borra el portapapeles. */
+    public static final class ClearClipboardCommand extends Command {
+        public ClearClipboardCommand() {
+            super("/clearclipboard", "Borra el portapapeles", "//clearclipboard");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            Clipboard.clear(player.getName());
+            sender.sendMessage(OK + "Portapapeles borrado.");
             return true;
         }
     }
@@ -1456,8 +1609,12 @@ public final class Commands {
             sender.sendMessage("  //count <bloque> - contar bloques");
             sender.sendMessage("  //fixblock [bloque] - reparar bloques con id no válido");
             sender.sendMessage("  //copy, //cut, //paste - portapapeles");
-            sender.sendMessage("  //undo - deshacer la última operación");
-            sender.sendMessage("  //redo - rehacer la última operación deshecha");
+            sender.sendMessage("  //undo [n] - deshacer la última operación (o las n últimas)");
+            sender.sendMessage("  //redo [n] - rehacer la última operación deshecha (o las n últimas)");
+            sender.sendMessage("  //replacenear <radio> [de] <a> - reemplazar bloques en un cubo alrededor de ti");
+            sender.sendMessage("  //rotate <90|180|270> - girar el portapapeles");
+            sender.sendMessage("  //flipclip <x|y|z> - voltear el portapapeles");
+            sender.sendMessage("  //clearclipboard - borrar el portapapeles");
             sender.sendMessage("  //move <cantidad> <n|s|e|w|u|d> - mover la selección");
             sender.sendMessage("  //stack <cantidad> <n|s|e|w|u|d> - repetir la selección");
             sender.sendMessage("  //overlay <bloque> - poner un bloque sobre la superficie");

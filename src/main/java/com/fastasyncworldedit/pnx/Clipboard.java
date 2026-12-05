@@ -85,4 +85,68 @@ public final class Clipboard {
         }
         return new RegionEditor.Edit(level, clip.volume(), log);
     }
+
+    /** Borra el portapapeles del jugador. */
+    public static void clear(String player) {
+        CLIPS.remove(player);
+    }
+
+    /**
+     * Gira el portapapeles alrededor del eje vertical. Cada cuarto de vuelta en sentido horario
+     * deja (x, z) en (sizeZ - 1 - z, x). Las esquinas de desplazamiento se conservan.
+     *
+     * @param quarterTurns número de cuartos de vuelta (1 = 90°, 2 = 180°, 3 = 270°)
+     */
+    public static Clip rotateY(Clip clip, int quarterTurns) {
+        Clip current = clip;
+        int turns = ((quarterTurns % 4) + 4) % 4;
+        for (int i = 0; i < turns; i++) {
+            current = rotateOnce(current);
+        }
+        return current;
+    }
+
+    private static Clip rotateOnce(Clip c) {
+        int sx = c.sizeX();
+        int sy = c.sizeY();
+        int sz = c.sizeZ();
+        Block[] out = new Block[sx * sy * sz];
+        // El nuevo tamaño es (sz, sy, sx).
+        for (int x = 0; x < sx; x++) {
+            for (int y = 0; y < sy; y++) {
+                for (int z = 0; z < sz; z++) {
+                    int nx = sz - 1 - z;
+                    int nz = x;
+                    out[(nx * sy + y) * sx + nz] = c.blocks()[(x * sy + y) * sz + z];
+                }
+            }
+        }
+        return new Clip(sz, sy, sx, c.offX(), c.offY(), c.offZ(), out);
+    }
+
+    /**
+     * Voltea el portapapeles a lo largo de un eje (x, y o z) y devuelve uno nuevo.
+     *
+     * @throws IllegalArgumentException si el eje no es x, y o z
+     */
+    public static Clip flip(Clip clip, char axis) {
+        int sx = clip.sizeX();
+        int sy = clip.sizeY();
+        int sz = clip.sizeZ();
+        Block[] out = new Block[sx * sy * sz];
+        for (int x = 0; x < sx; x++) {
+            for (int y = 0; y < sy; y++) {
+                for (int z = 0; z < sz; z++) {
+                    int nx = axis == 'x' ? sx - 1 - x : x;
+                    int ny = axis == 'y' ? sy - 1 - y : y;
+                    int nz = axis == 'z' ? sz - 1 - z : z;
+                    out[(nx * sy + ny) * sz + nz] = clip.blocks()[(x * sy + y) * sz + z];
+                }
+            }
+        }
+        if (axis != 'x' && axis != 'y' && axis != 'z') {
+            throw new IllegalArgumentException("El eje debe ser x, y o z.");
+        }
+        return new Clip(sx, sy, sz, clip.offX(), clip.offY(), clip.offZ(), out);
+    }
 }

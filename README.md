@@ -14,8 +14,12 @@ Plugin inicial de edición de mundo para PowerNukkitX (rama master, API `3.0.6`)
 | `//count <bloque>` | Cuenta los bloques de un tipo en la selección |
 | `//fixblock [bloque]` | Reemplaza los bloques con id no registrado o que se leen como `BlockUnknown` (por defecto `minecraft:stone`) |
 | `//copy`, `//cut`, `//paste` | Portapapeles por jugador, pegado en tu posición actual |
-| `//undo` | Deshace la última operación (hasta 20 por jugador) |
-| `//redo` | Rehace la última operación deshecha. Una operación nueva borra lo que se podía rehacer |
+| `//rotate <90\|180\|270>` | Gira el portapapeles alrededor del eje vertical |
+| `//flipclip <x\|y\|z>` | Voltea el portapapeles a lo largo de un eje |
+| `//clearclipboard` | Borra el portapapeles |
+| `//undo [n]` | Deshace la última operación, o las `n` últimas (hasta 20 por jugador) |
+| `//redo [n]` | Rehace la última operación deshecha, o las `n` últimas. Una operación nueva borra lo que se podía rehacer |
+| `//replacenear <radio> [de] <a>` | Reemplaza bloques en un cubo alrededor de tu posición (radio 1 a 50) |
 | `//move <cantidad> <n\|s\|e\|w\|u\|d>` | Mueve la selección hasta 256 bloques en una dirección y deja aire donde estaba |
 | `//stack <cantidad> <n\|s\|e\|w\|u\|d>` | Repite la selección a continuación en una dirección (hasta 64 veces) |
 | `//overlay <bloque>` | Pone un bloque encima de la superficie de cada columna de la selección, si el hueco está libre |
