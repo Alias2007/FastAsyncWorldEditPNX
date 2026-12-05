@@ -90,17 +90,16 @@ public final class RegionEditor {
         return new Edit(level, region.volume(), log);
     }
 
-    /** Reemplaza los bloques con id {@code fromId} (canónico) por {@code to}. */
-    public static Edit replace(Region region, String fromId, Block to) {
+    /** Reemplaza las celdas que cumplen la máscara por un bloque elegido del patrón. */
+    public static Edit replaceWith(Region region, Replace.Mask mask, Replace.BlockPattern pattern) {
         checkVolume(region);
         Level level = region.level();
         List<Change> log = new ArrayList<>();
         for (int x = region.minX(); x <= region.maxX(); x++) {
             for (int y = region.minY(); y <= region.maxY(); y++) {
                 for (int z = region.minZ(); z <= region.maxZ(); z++) {
-                    Block current = read(level, x, y, z);
-                    if (current != null && !(current instanceof BlockUnknown) && fromId.equals(current.getId())) {
-                        place(level, log, x, y, z, to);
+                    if (mask.matches(read(level, x, y, z))) {
+                        place(level, log, x, y, z, pattern.pick());
                     }
                 }
             }

@@ -9,7 +9,7 @@ Plugin inicial de edición de mundo para PowerNukkitX (rama master, API `3.0.6`)
 | `//pos1`, `//pos2` | Marca las esquinas de la selección en tu posición actual |
 | `//size` | Muestra el tamaño y el volumen de la selección |
 | `//set <bloque>` | Rellena la selección con un bloque |
-| `//replace <de> <a>` | Reemplaza un bloque por otro en la selección |
+| `//replace [de] <a>` | Reemplaza bloques en la selección. **De** (opcional, por defecto `*`): un bloque, una lista separada por comas (`stone,dirt`), `*` (cualquier bloque que no sea aire) o cualquiera de ellos con `!` delante para invertirlo (`!air`, `!*`). **A**: un bloque o un patrón con porcentajes (`50%dirt,50%grass`); los bloques sin % se reparten el resto, y si no suman 100 se normalizan |
 | `//walls <bloque>` | Construye las paredes laterales de la selección |
 | `//count <bloque>` | Cuenta los bloques de un tipo en la selección |
 | `//fixblock [bloque]` | Reemplaza los bloques con id no registrado o que se leen como `BlockUnknown` (por defecto `minecraft:stone`) |

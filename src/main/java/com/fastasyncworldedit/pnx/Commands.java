@@ -176,7 +176,8 @@ public final class Commands {
 
     public static final class ReplaceCommand extends Command {
         public ReplaceCommand() {
-            super("/replace", "Reemplaza un bloque por otro en la selección", "//replace <de> <a>");
+            super("/replace", "Reemplaza bloques en la selección (máscara y patrón)",
+                    "//replace [de] <a>");
         }
 
         @Override
@@ -185,26 +186,27 @@ public final class Commands {
             if (player == null) {
                 return true;
             }
-            if (args.length < 2) {
-                sendError(sender, "Uso: //replace <de> <a>");
+            if (args.length < 1 || args.length > 2) {
+                sendError(sender, "Uso: //replace [de] <a>  (de: bloque, lista separada por comas, * o !bloque)");
                 return true;
             }
-            String from = RegionEditor.canonicalId(args[0]);
-            if (from == null) {
-                sendError(sender, "Bloque de origen desconocido para PNX: " + args[0]);
-                return true;
-            }
-            Block to = RegionEditor.resolve(args[1]);
-            if (to == null) {
-                sendError(sender, "Bloque de destino desconocido para PNX: " + args[1]);
+            String fromSpec = args.length == 2 ? args[0] : "*";
+            String toSpec = args[args.length - 1];
+            Replace.Mask mask;
+            Replace.BlockPattern pattern;
+            try {
+                mask = Replace.parseMask(fromSpec);
+                pattern = Replace.parsePattern(toSpec);
+            } catch (IllegalArgumentException e) {
+                sendError(sender, e.getMessage());
                 return true;
             }
             Optional<Region> region = requireRegion(sender, player);
             if (region.isEmpty()) {
                 return true;
             }
-            runEdit(sender, player, region.get(), () -> RegionEditor.replace(region.get(), from, to),
-                    "bloques reemplazados de " + args[0] + " a " + args[1]);
+            runEdit(sender, player, region.get(), () -> RegionEditor.replaceWith(region.get(), mask, pattern),
+                    "bloques reemplazados por " + toSpec);
             return true;
         }
     }
@@ -721,7 +723,7 @@ public final class Commands {
             sender.sendMessage("  //pos1, //pos2 - marcar la selección");
             sender.sendMessage("  //size - tamaño de la selección");
             sender.sendMessage("  //set <bloque> - rellenar la selección");
-            sender.sendMessage("  //replace <de> <a> - reemplazar un bloque");
+            sender.sendMessage("  //replace [de] <a> - reemplazar bloques (de: bloque, lista, *, !bloque; a: bloque o 50%bloque,50%otro)");
             sender.sendMessage("  //walls <bloque> - paredes laterales");
             sender.sendMessage("  //count <bloque> - contar bloques");
             sender.sendMessage("  //fixblock [bloque] - reparar bloques con id no válido");
