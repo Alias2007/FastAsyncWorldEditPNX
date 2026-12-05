@@ -8,6 +8,7 @@ import org.powernukkitx.block.Block;
 import org.powernukkitx.command.Command;
 import org.powernukkitx.command.CommandSender;
 import org.powernukkitx.item.Item;
+import org.powernukkitx.math.Vector3;
 
 import java.io.File;
 import java.io.IOException;
@@ -39,7 +40,7 @@ public final class Commands {
                 new SchemCommand("schem"), new SchemCommand("schematic"),
                 new WandCommand(), new BrushCommand(),
                 new ShapeCommand("sphere", Brush.Shape.SPHERE), new ShapeCommand("cyl", Brush.Shape.CYLINDER),
-                new HollowCommand(), new FlipCommand(),
+                new HollowCommand(), new FlipCommand(), new UpCommand(),
                 new MoveCommand(), new StackCommand(), new OverlayCommand(), new RedoCommand(),
                 new DistrCommand(), new RemoveAboveCommand(), new RemoveBelowCommand(), new DrainCommand(),
                 new NaturalizeCommand(), new FillCommand(), new GreenCommand(),
@@ -993,6 +994,85 @@ public final class Commands {
         }
     }
 
+    /**
+     * //up [-f] [-g] distancia: sube al jugador. -f activa el vuelo; -g pone cristal bajo el destino
+     * para no caer al llegar.
+     */
+    public static final class UpCommand extends Command {
+        /** Altura máxima del mundo Overworld en PNX (y = 319). */
+        private static final int MAX_Y = 319;
+
+        public UpCommand() {
+            super("/up", "Sube al jugador una distancia (-f vuelo, -g cristal bajo los pies)", "//up [-f] [-g] <distancia>");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            boolean fly = false;
+            boolean glass = false;
+            String distanceText = null;
+            for (String arg : args) {
+                if (arg.startsWith("-")) {
+                    for (char flag : arg.substring(1).toCharArray()) {
+                        if (flag == 'f') {
+                            fly = true;
+                        } else if (flag == 'g') {
+                            glass = true;
+                        } else {
+                            sendError(sender, "Bandera desconocida: -" + flag + " (usa -f o -g).");
+                            return true;
+                        }
+                    }
+                } else {
+                    distanceText = arg;
+                }
+            }
+            if (distanceText == null) {
+                sendError(sender, "Uso: //up [-f] [-g] <distancia>");
+                return true;
+            }
+            int distance = parseCount(sender, distanceText, 1, MAX_Y);
+            if (distance < 0) {
+                return true;
+            }
+            int x = player.getFloorX();
+            int y = player.getFloorY();
+            int z = player.getFloorZ();
+            int targetY = y + distance;
+            if (targetY > MAX_Y) {
+                sendError(sender, "Ese destino está fuera del mundo (altura máxima " + MAX_Y + ").");
+                return true;
+            }
+            if (glass) {
+                try {
+                    Block template = RegionEditor.resolve("minecraft:glass");
+                    if (template == null) {
+                        sendError(sender, "No se encontró el bloque minecraft:glass.");
+                        return true;
+                    }
+                    Edit platform = RegionEditor.platformAt(player.getLevel(), x, targetY - 1, z, template);
+                    History.push(player.getName(), platform);
+                } catch (RuntimeException e) {
+                    sendError(sender, "No se pudo colocar el cristal: " + e.getMessage());
+                    return true;
+                }
+            }
+            player.teleport(new Vector3(x + 0.5, targetY, z + 0.5));
+            if (fly) {
+                player.setAllowFlight(true);
+                player.setFlying(true);
+            }
+            sender.sendMessage(OK + "Subiste " + distance + " bloques"
+                    + (glass ? " (con cristal bajo los pies)" : "")
+                    + (fly ? " y activaste el vuelo" : "") + ".");
+            return true;
+        }
+    }
+
     /** Ejecuta una operación que no depende de la selección y la guarda en el historial. */
     private static void applyEdit(CommandSender sender, Player player, java.util.function.Supplier<Edit> op,
             String summary) {
@@ -1136,6 +1216,7 @@ public final class Commands {
             sender.sendMessage("  //sphere, //cyl <bloque> [radio] - esfera o cilindro en tu posición");
             sender.sendMessage("  //hollow - vaciar el interior de la selección");
             sender.sendMessage("  //flip <x|y|z> - reflejar la selección");
+            sender.sendMessage("  //up [-f] [-g] <distancia> - subir (-f vuelo, -g cristal bajo los pies)");
             sender.sendMessage("  //brush <bloque> [radio] [esfera|cilindro|cubo] - brocha (clic derecho)");
             sender.sendMessage("  //schem save|load|list|delete <nombre> - esquemas (también //schematic)");
             return true;

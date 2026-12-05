@@ -449,6 +449,13 @@ public final class RegionEditor {
         return null;
     }
 
+    /** Coloca un bloque en una sola posición (por ejemplo, una plataforma de //up -g) como edición deshacible. */
+    public static Edit platformAt(Level level, int x, int y, int z, Block template) {
+        List<Change> log = new ArrayList<>();
+        place(level, log, x, y, z, template);
+        return new Edit(level, 1, log);
+    }
+
     private static void checkVolume(Region region) {
         if (region.volume() > MAX_VOLUME) {
             throw new IllegalArgumentException(

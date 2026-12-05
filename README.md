@@ -33,6 +33,7 @@ Plugin inicial de edición de mundo para PowerNukkitX (rama master, API `3.0.6`)
 | `//cyl <bloque> [radio]` | Crea un cilindro vertical centrado en tu posición (radio 1 a 15) |
 | `//hollow` | Vacía el interior de la selección, dejando solo la capa exterior |
 | `//flip <x\|y\|z>` | Refleja la selección en un eje |
+| `//up [-f] [-g] <distancia>` | Sube al jugador la distancia indicada (1 a 319 bloques). `-f` activa el vuelo; `-g` pone cristal bajo el destino |
 | `//fawehelp` | Lista los comandos |
 
 Los ids de bloque deben existir en el registro de PNX; si no, el comando se rechaza sin tocar el mundo.
