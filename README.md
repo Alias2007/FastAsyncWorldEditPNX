@@ -17,6 +17,7 @@ Plugin inicial de edición de mundo para PowerNukkitX (rama master, API `3.0.6`)
 | `//undo` | Deshace la última operación (hasta 20 por jugador) |
 | `//schem save\|load\|list\|delete <nombre> [bloque]` | Guarda, carga, lista o borra esquemas en `plugins/FastAsyncWorldEditPNX/schematics/` (también `//schematic`). Al cargar, los ids que PNX no reconoce se reemplazan por `[bloque]` (por defecto `minecraft:stone`) y el comando informa cuántos reparó |
 | `//wand` | Te da una hacha de madera con nombre "Hacha FAWE": click izquierdo marca pos1, click derecho marca pos2 (no coloca ni rompe bloques) |
+| `//brush <bloque> [radio] [esfera\|cilindro\|cubo]` | Configura la brocha y te da una pala dorada "Brocha FAWE". Clic derecho sobre un bloque aplica la forma centrada justo fuera de la cara clicada. Radio de 1 a 15 (por defecto 3). Clic izquierdo no hace nada |
 | `//fawehelp` | Lista los comandos |
 
 Los ids de bloque deben existir en el registro de PNX; si no, el comando se rechaza sin tocar el mundo.
@@ -45,6 +46,7 @@ y deja `mavenLocal()` como primer repositorio, que ya está configurado.
   y cuatro plataformas Java (Bukkit, Sponge, Fabric, Forge); no hay equivalentes para máscaras, patrones,
   brochas, undo ni esquemas en esta versión.
 - No hay permisos: cualquier jugador puede usar los comandos.
+- Formas de la brocha: esfera (radio r), cilindro vertical (radio r, altura 2r+1) y cubo (lado 2r+1). Son las de WorldEdit solo en nombre: las formas no son idénticas.
 - Los esquemas usan un formato propio (`.fawe`, GZIP), no el `.schem` de WorldEdit: no se pueden abrir con otras herramientas. Solo guardan el id de cada bloque, no sus estados (orientación, etc.).
 - Todas las operaciones se ejecutan en el hilo principal; con selecciones grandes puede haber lag.
 - El historial de `//undo` guarda copias de los bloques originales en memoria; con operaciones grandes consume bastante RAM.

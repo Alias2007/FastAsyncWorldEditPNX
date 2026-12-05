@@ -37,7 +37,7 @@ public final class Commands {
                 new FixBlockCommand(),
                 new CopyCommand(), new CutCommand(), new PasteCommand(), new UndoCommand(),
                 new SchemCommand("schem"), new SchemCommand("schematic"),
-                new WandCommand(),
+                new WandCommand(), new BrushCommand(),
                 new FaweHelpCommand()
         };
     }
@@ -429,6 +429,72 @@ public final class Commands {
         }
     }
 
+    // ---------- brochas ----------
+
+    /** //brush: configura la brocha y da la herramienta (clic derecho aplica la forma). */
+    public static final class BrushCommand extends Command {
+        private static final String USAGE = "//brush <bloque> [radio] [esfera|cilindro|cubo]";
+
+        public BrushCommand() {
+            super("/brush", "Configura la brocha y te da la herramienta", USAGE);
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            if (args.length == 0) {
+                if (Brush.getSettings(player.getName()).isEmpty()) {
+                    sendError(sender, "Uso: " + USAGE);
+                    return true;
+                }
+                giveTool(sender, player);
+                return true;
+            }
+            String id = RegionEditor.canonicalId(args[0]);
+            if (id == null) {
+                sendError(sender, "Bloque desconocido para PNX: " + args[0]);
+                return true;
+            }
+            int radius = Brush.DEFAULT_RADIUS;
+            if (args.length > 1) {
+                try {
+                    radius = Integer.parseInt(args[1]);
+                } catch (NumberFormatException e) {
+                    sendError(sender, "El radio debe ser un número entero.");
+                    return true;
+                }
+                if (radius < 1 || radius > Brush.MAX_RADIUS) {
+                    sendError(sender, "El radio debe estar entre 1 y " + Brush.MAX_RADIUS + ".");
+                    return true;
+                }
+            }
+            Brush.Shape shape = Brush.Shape.SPHERE;
+            if (args.length > 2) {
+                shape = Brush.Shape.parse(args[2]);
+                if (shape == null) {
+                    sendError(sender, "Forma desconocida: " + args[2] + " (usa esfera, cilindro o cubo).");
+                    return true;
+                }
+            }
+            Brush.setSettings(player.getName(), new Brush.Settings(id, shape, radius));
+            sender.sendMessage(OK + "Brocha: " + id + ", radio " + radius + ", forma " + shape.name().toLowerCase(Locale.ROOT));
+            giveTool(sender, player);
+            return true;
+        }
+
+        private static void giveTool(CommandSender sender, Player player) {
+            Item[] leftovers = player.getInventory().addItem(Brush.createTool());
+            if (leftovers.length > 0) {
+                sendError(sender, "Tu inventario está lleno; libera un espacio y vuelve a usar //brush.");
+                return;
+            }
+            sender.sendMessage(OK + "Recibiste la brocha. Clic derecho sobre un bloque para aplicarla.");
+        }
+    }
+
     // ---------- esquemas ----------
 
     /** //schem y //schematic: save, load, list, delete. */
@@ -547,6 +613,7 @@ public final class Commands {
             sender.sendMessage("  //copy, //cut, //paste - portapapeles");
             sender.sendMessage("  //undo - deshacer la última operación");
             sender.sendMessage("  //wand - hacha de selección (click izquierdo = pos1, derecho = pos2)");
+            sender.sendMessage("  //brush <bloque> [radio] [esfera|cilindro|cubo] - brocha (clic derecho)");
             sender.sendMessage("  //schem save|load|list|delete <nombre> - esquemas (también //schematic)");
             return true;
         }
