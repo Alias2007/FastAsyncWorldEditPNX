@@ -6,13 +6,20 @@ Plugin inicial de edición de mundo para PowerNukkitX (rama master, API `3.0.6`)
 
 | Comando | Qué hace |
 |---|---|
-| `/pos1` | Marca la posición 1 en tu posición actual |
-| `/pos2` | Marca la posición 2 en tu posición actual |
+| `/pos1`, `/pos2` | Marca las esquinas de la selección en tu posición actual |
+| `/size` | Muestra el tamaño y el volumen de la selección |
 | `/set <bloque>` | Rellena la selección con un bloque |
-| `/fixblock [bloque]` | Reemplaza en la selección los bloques cuyo id no está registrado en PNX o que se leen como `BlockUnknown` por `[bloque]` (por defecto `minecraft:stone`) |
+| `/replace <de> <a>` | Reemplaza un bloque por otro en la selección |
+| `/walls <bloque>` | Construye las paredes laterales de la selección |
+| `/count <bloque>` | Cuenta los bloques de un tipo en la selección |
+| `/fixblock [bloque]` | Reemplaza los bloques con id no registrado o que se leen como `BlockUnknown` (por defecto `minecraft:stone`) |
+| `/copy`, `/cut`, `/paste` | Portapapeles por jugador, pegado en tu posición actual |
+| `/undo` | Deshace la última operación (hasta 20 por jugador) |
+| `/fawehelp` | Lista los comandos |
 
-El bloque indicado debe existir en el registro de PNX; si no, el comando lo rechaza sin tocar el mundo.
-Las selecciones tienen un máximo de 1 000 000 de bloques por operación.
+Los ids de bloque deben existir en el registro de PNX; si no, el comando se rechaza sin tocar el mundo.
+Cada operación tiene un máximo de 1 000 000 de bloques.
+Los comandos se registran con el prefijo `fawe`, así que si otro plugin usa el mismo nombre puedes usar `/fawe:set`, por ejemplo.
 
 ## Compilar
 
@@ -36,7 +43,8 @@ y deja `mavenLocal()` como primer repositorio, que ya está configurado.
   y cuatro plataformas Java (Bukkit, Sponge, Fabric, Forge); no hay equivalentes para máscaras, patrones,
   brochas, undo ni esquemas en esta versión.
 - No hay permisos: cualquier jugador puede usar los comandos.
-- `/set` y `/fixblock` se ejecutan en el hilo principal; con selecciones grandes puede haber lag.
+- Todas las operaciones se ejecutan en el hilo principal; con selecciones grandes puede haber lag.
+- El historial de `/undo` guarda copias de los bloques originales en memoria; con operaciones grandes consume bastante RAM.
 - `/fixblock` no puede mostrar el id original de un bloque no válido, porque PNX lo convierte en `BlockUnknown`
   al cargarlo; solo informa cuántos reemplazó.
-- No probado contra un servidor real: el código se revisó contra la API de PNX master, pero aún no se ejecutó.
+- No probado contra un servidor real. El código compila contra stubs de las clases de PNX que usa (firmas comprobadas en el código fuente de PNX master), pero no se ha compilado contra el jar real ni ejecutado en un servidor.

@@ -1,6 +1,6 @@
 package com.fastasyncworldedit.pnx;
 
-import com.fastasyncworldedit.pnx.RegionEditor.Result;
+import com.fastasyncworldedit.pnx.RegionEditor.Edit;
 import com.fastasyncworldedit.pnx.Selections.Point;
 import com.fastasyncworldedit.pnx.Selections.Region;
 import org.powernukkitx.Player;
@@ -12,6 +12,7 @@ import java.util.Optional;
 
 /**
  * Comandos del plugin. Mensajes en español.
+ * Todos se registran con el prefijo "fawe" (por ejemplo, /fawe:set si otro plugin usa el mismo nombre).
  */
 public final class Commands {
 
@@ -21,6 +22,19 @@ public final class Commands {
     private Commands() {
     }
 
+    /** Lista de comandos que registra el plugin, en orden. */
+    public static Command[] all() {
+        return new Command[]{
+                new Pos1Command(), new Pos2Command(), new SizeCommand(),
+                new SetCommand(), new ReplaceCommand(), new WallsCommand(), new CountCommand(),
+                new FixBlockCommand(),
+                new CopyCommand(), new CutCommand(), new PasteCommand(), new UndoCommand(),
+                new FaweHelpCommand()
+        };
+    }
+
+    // ---------- utilidades ----------
+
     private static Player requirePlayer(CommandSender sender) {
         if (!sender.isPlayer()) {
             sender.sendMessage(ERR + "Este comando solo puede usarlo un jugador.");
@@ -29,13 +43,35 @@ public final class Commands {
         return sender.asPlayer();
     }
 
+    private static Optional<Region> requireRegion(CommandSender sender, Player player) {
+        Optional<Region> region = Selections.region(player.getName());
+        if (region.isEmpty()) {
+            sender.sendMessage(ERR + "Define pos1 y pos2 en el mismo mundo primero (//pos1 y //pos2).");
+        }
+        return region;
+    }
+
     private static String fmt(long n) {
         return String.format("%,d", n);
     }
 
-    private static void sendRegionError(CommandSender sender) {
-        sender.sendMessage(ERR + "Define pos1 y pos2 en el mismo mundo primero (//pos1 y //pos2).");
+    private static void sendError(CommandSender sender, String message) {
+        sender.sendMessage(ERR + message);
     }
+
+    /** Aplica una operación sobre la región y la guarda en el historial. */
+    private static void runEdit(CommandSender sender, Player player, Region region, java.util.function.Supplier<Edit> op,
+            String summary) {
+        try {
+            Edit edit = op.get();
+            History.push(player.getName(), edit);
+            sender.sendMessage(OK + fmt(edit.changed()) + " " + summary + " (revisados " + fmt(edit.scanned()) + ")");
+        } catch (IllegalArgumentException e) {
+            sendError(sender, e.getMessage());
+        }
+    }
+
+    // ---------- selección ----------
 
     public static final class Pos1Command extends Command {
         public Pos1Command() {
@@ -73,6 +109,30 @@ public final class Commands {
         }
     }
 
+    public static final class SizeCommand extends Command {
+        public SizeCommand() {
+            super("size", "Muestra el tamaño y el volumen de la selección", "/size");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            Optional<Region> region = requireRegion(sender, player);
+            if (region.isEmpty()) {
+                return true;
+            }
+            Region r = region.get();
+            sender.sendMessage(OK + "Tamaño: " + (r.maxX() - r.minX() + 1) + " x " + (r.maxY() - r.minY() + 1)
+                    + " x " + (r.maxZ() - r.minZ() + 1) + " = " + fmt(r.volume()) + " bloques");
+            return true;
+        }
+    }
+
+    // ---------- edición ----------
+
     public static final class SetCommand extends Command {
         public SetCommand() {
             super("set", "Rellena la selección con un bloque", "/set <bloque>");
@@ -85,25 +145,117 @@ public final class Commands {
                 return true;
             }
             if (args.length < 1) {
-                sender.sendMessage(ERR + "Uso: /set <bloque>");
+                sendError(sender, "Uso: /set <bloque>");
                 return true;
             }
             Block template = RegionEditor.resolve(args[0]);
             if (template == null) {
-                sender.sendMessage(ERR + "Bloque desconocido para PNX: " + args[0]);
+                sendError(sender, "Bloque desconocido para PNX: " + args[0]);
                 return true;
             }
-            Optional<Region> region = Selections.region(player.getName());
+            Optional<Region> region = requireRegion(sender, player);
             if (region.isEmpty()) {
-                sendRegionError(sender);
+                return true;
+            }
+            runEdit(sender, player, region.get(), () -> RegionEditor.fill(region.get(), template),
+                    "bloques cambiados a " + args[0]);
+            return true;
+        }
+    }
+
+    public static final class ReplaceCommand extends Command {
+        public ReplaceCommand() {
+            super("replace", "Reemplaza un bloque por otro en la selección", "/replace <de> <a>");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            if (args.length < 2) {
+                sendError(sender, "Uso: /replace <de> <a>");
+                return true;
+            }
+            String from = RegionEditor.canonicalId(args[0]);
+            if (from == null) {
+                sendError(sender, "Bloque de origen desconocido para PNX: " + args[0]);
+                return true;
+            }
+            Block to = RegionEditor.resolve(args[1]);
+            if (to == null) {
+                sendError(sender, "Bloque de destino desconocido para PNX: " + args[1]);
+                return true;
+            }
+            Optional<Region> region = requireRegion(sender, player);
+            if (region.isEmpty()) {
+                return true;
+            }
+            runEdit(sender, player, region.get(), () -> RegionEditor.replace(region.get(), from, to),
+                    "bloques reemplazados de " + args[0] + " a " + args[1]);
+            return true;
+        }
+    }
+
+    public static final class WallsCommand extends Command {
+        public WallsCommand() {
+            super("walls", "Construye las paredes laterales de la selección", "/walls <bloque>");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            if (args.length < 1) {
+                sendError(sender, "Uso: /walls <bloque>");
+                return true;
+            }
+            Block template = RegionEditor.resolve(args[0]);
+            if (template == null) {
+                sendError(sender, "Bloque desconocido para PNX: " + args[0]);
+                return true;
+            }
+            Optional<Region> region = requireRegion(sender, player);
+            if (region.isEmpty()) {
+                return true;
+            }
+            runEdit(sender, player, region.get(), () -> RegionEditor.walls(region.get(), template),
+                    "bloques puestos en las paredes con " + args[0]);
+            return true;
+        }
+    }
+
+    public static final class CountCommand extends Command {
+        public CountCommand() {
+            super("count", "Cuenta los bloques de un tipo en la selección", "/count <bloque>");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            if (args.length < 1) {
+                sendError(sender, "Uso: /count <bloque>");
+                return true;
+            }
+            String id = RegionEditor.canonicalId(args[0]);
+            if (id == null) {
+                sendError(sender, "Bloque desconocido para PNX: " + args[0]);
+                return true;
+            }
+            Optional<Region> region = requireRegion(sender, player);
+            if (region.isEmpty()) {
                 return true;
             }
             try {
-                Result result = RegionEditor.fill(region.get(), template);
-                sender.sendMessage(OK + fmt(result.changed()) + " bloques cambiados a " + args[0]
-                        + " (de " + fmt(result.scanned()) + ")");
+                sender.sendMessage(OK + fmt(RegionEditor.count(region.get(), id)) + " bloques de " + id);
             } catch (IllegalArgumentException e) {
-                sender.sendMessage(ERR + e.getMessage());
+                sendError(sender, e.getMessage());
             }
             return true;
         }
@@ -124,21 +276,145 @@ public final class Commands {
             String input = args.length > 0 ? args[0] : RegionEditor.DEFAULT_FIX_BLOCK;
             Block replacement = RegionEditor.resolve(input);
             if (replacement == null) {
-                sender.sendMessage(ERR + "El bloque de reemplazo no existe en PNX: " + input);
+                sendError(sender, "El bloque de reemplazo no existe en PNX: " + input);
                 return true;
             }
-            Optional<Region> region = Selections.region(player.getName());
+            Optional<Region> region = requireRegion(sender, player);
             if (region.isEmpty()) {
-                sendRegionError(sender);
+                return true;
+            }
+            runEdit(sender, player, region.get(), () -> RegionEditor.fixBroken(region.get(), replacement),
+                    "bloques con id no válido reparados por " + input);
+            return true;
+        }
+    }
+
+    // ---------- portapapeles ----------
+
+    public static final class CopyCommand extends Command {
+        public CopyCommand() {
+            super("copy", "Copia la selección al portapapeles", "/copy");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            Optional<Region> region = requireRegion(sender, player);
+            if (region.isEmpty()) {
+                return true;
+            }
+            if (region.get().volume() > RegionEditor.MAX_VOLUME) {
+                sendError(sender, "La selección supera el máximo de " + RegionEditor.MAX_VOLUME + " bloques.");
+                return true;
+            }
+            Clipboard.Clip clip = Clipboard.copy(region.get(), player.getFloorX(), player.getFloorY(),
+                    player.getFloorZ());
+            Clipboard.set(player.getName(), clip);
+            sender.sendMessage(OK + "Copiados " + fmt(clip.volume()) + " bloques al portapapeles");
+            return true;
+        }
+    }
+
+    public static final class CutCommand extends Command {
+        public CutCommand() {
+            super("cut", "Copia la selección al portapapeles y la borra", "/cut");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            Optional<Region> region = requireRegion(sender, player);
+            if (region.isEmpty()) {
+                return true;
+            }
+            Region r = region.get();
+            if (r.volume() > RegionEditor.MAX_VOLUME) {
+                sendError(sender, "La selección supera el máximo de " + RegionEditor.MAX_VOLUME + " bloques.");
+                return true;
+            }
+            Clipboard.set(player.getName(), Clipboard.copy(r, player.getFloorX(), player.getFloorY(),
+                    player.getFloorZ()));
+            Block air = RegionEditor.resolve(RegionEditor.AIR);
+            runEdit(sender, player, r, () -> RegionEditor.fill(r, air), "bloques cortados al portapapeles");
+            return true;
+        }
+    }
+
+    public static final class PasteCommand extends Command {
+        public PasteCommand() {
+            super("paste", "Pega el portapapeles en tu posición actual", "/paste");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            Optional<Clipboard.Clip> clip = Clipboard.get(player.getName());
+            if (clip.isEmpty()) {
+                sendError(sender, "El portapapeles está vacío. Usa //copy o //cut primero.");
                 return true;
             }
             try {
-                Result result = RegionEditor.fixBroken(region.get(), replacement);
-                sender.sendMessage(OK + "Reparados " + fmt(result.changed()) + " bloques con id no válido por "
-                        + input + " (revisados " + fmt(result.scanned()) + ")");
+                Edit edit = Clipboard.paste(clip.get(), player.getLevel(), player.getFloorX(), player.getFloorY(),
+                        player.getFloorZ());
+                History.push(player.getName(), edit);
+                sender.sendMessage(OK + fmt(edit.changed()) + " bloques pegados");
             } catch (IllegalArgumentException e) {
-                sender.sendMessage(ERR + e.getMessage());
+                sendError(sender, e.getMessage());
             }
+            return true;
+        }
+    }
+
+    public static final class UndoCommand extends Command {
+        public UndoCommand() {
+            super("undo", "Deshace la última operación", "/undo");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            Optional<Edit> edit = History.pop(player.getName());
+            if (edit.isEmpty()) {
+                sendError(sender, "No hay operaciones para deshacer.");
+                return true;
+            }
+            int restored = RegionEditor.undo(edit.get());
+            sender.sendMessage(OK + "Deshechos " + fmt(restored) + " bloques");
+            return true;
+        }
+    }
+
+    // ---------- ayuda ----------
+
+    public static final class FaweHelpCommand extends Command {
+        public FaweHelpCommand() {
+            super("fawehelp", "Lista los comandos de FastAsyncWorldEdit-PNX", "/fawehelp");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            sender.sendMessage(OK + "Comandos disponibles:");
+            sender.sendMessage("  /pos1, /pos2 - marcar la selección");
+            sender.sendMessage("  /size - tamaño de la selección");
+            sender.sendMessage("  /set <bloque> - rellenar la selección");
+            sender.sendMessage("  /replace <de> <a> - reemplazar un bloque");
+            sender.sendMessage("  /walls <bloque> - paredes laterales");
+            sender.sendMessage("  /count <bloque> - contar bloques");
+            sender.sendMessage("  /fixblock [bloque] - reparar bloques con id no válido");
+            sender.sendMessage("  /copy, /cut, /paste - portapapeles");
+            sender.sendMessage("  /undo - deshacer la última operación");
             return true;
         }
     }

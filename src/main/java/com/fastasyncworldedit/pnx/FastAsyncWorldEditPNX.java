@@ -1,5 +1,6 @@
 package com.fastasyncworldedit.pnx;
 
+import org.powernukkitx.command.Command;
 import org.powernukkitx.plugin.PluginBase;
 
 public class FastAsyncWorldEditPNX extends PluginBase {
@@ -13,11 +14,10 @@ public class FastAsyncWorldEditPNX extends PluginBase {
 
     @Override
     public void onEnable() {
-        this.getServer().getCommandMap().register("fawe", new Commands.Pos1Command());
-        this.getServer().getCommandMap().register("fawe", new Commands.Pos2Command());
-        this.getServer().getCommandMap().register("fawe", new Commands.SetCommand());
-        this.getServer().getCommandMap().register("fawe", new Commands.FixBlockCommand());
-        this.getLogger().info("FastAsyncWorldEdit-PNX habilitado. Comandos: //pos1, //pos2, //set, //fixblock");
+        for (Command command : Commands.all()) {
+            this.getServer().getCommandMap().register("fawe", command);
+        }
+        this.getLogger().info("FastAsyncWorldEdit-PNX habilitado. Escribe /fawehelp para ver los comandos.");
     }
 
     @Override

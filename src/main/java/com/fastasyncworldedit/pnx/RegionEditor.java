@@ -6,8 +6,12 @@ import org.powernukkitx.block.BlockUnknown;
 import org.powernukkitx.level.Level;
 import org.powernukkitx.registry.Registries;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
- * Operaciones sobre regiones: rellenar y reparar bloques con ids no válidos.
+ * Operaciones sobre regiones. Cada operación devuelve un {@link Edit} con los bloques
+ * originales, para poder deshacerla con //undo.
  */
 public final class RegionEditor {
 
@@ -17,10 +21,20 @@ public final class RegionEditor {
     /** Bloque que usa //fixblock si no indicas uno. */
     public static final String DEFAULT_FIX_BLOCK = "minecraft:stone";
 
+    public static final String AIR = "minecraft:air";
+
     private RegionEditor() {
     }
 
-    public record Result(long scanned, long changed) {
+    /** Un bloque cambiado y su contenido anterior (null si no se pudo leer). */
+    public record Change(int x, int y, int z, Block before) {
+    }
+
+    /** Resultado de una operación: nivel, volumen revisado y cambios hechos. */
+    public record Edit(Level level, long scanned, List<Change> changes) {
+        public int changed() {
+            return changes.size();
+        }
     }
 
     /**
@@ -29,68 +43,168 @@ public final class RegionEditor {
      * @return el bloque, o null si el id no existe en el registro de PNX
      */
     public static Block resolve(String input) {
-        String id = input.contains(":") ? input : "minecraft:" + input;
-        String canonical = Registries.BLOCK.findRegisteredIdentifier(id);
+        String canonical = canonicalId(input);
         if (canonical == null) {
             return null;
         }
         return Block.get(canonical);
     }
 
-    public static Result fill(Region region, Block template) {
+    /** @return el id canónico registrado en PNX, o null si no existe. */
+    public static String canonicalId(String input) {
+        String id = input.contains(":") ? input : "minecraft:" + input;
+        return Registries.BLOCK.findRegisteredIdentifier(id);
+    }
+
+    public static Edit fill(Region region, Block template) {
         checkVolume(region);
         Level level = region.level();
-        long changed = 0;
+        List<Change> log = new ArrayList<>();
         for (int x = region.minX(); x <= region.maxX(); x++) {
             for (int y = region.minY(); y <= region.maxY(); y++) {
                 for (int z = region.minZ(); z <= region.maxZ(); z++) {
-                    if (place(level, x, y, z, template)) {
-                        changed++;
-                    }
+                    place(level, log, x, y, z, template);
                 }
             }
         }
-        return new Result(region.volume(), changed);
+        return new Edit(level, region.volume(), log);
     }
 
     /**
      * Reemplaza los bloques cuyo id no está registrado en PNX, o que se leen como BlockUnknown
      * o lanzan excepción al leerlos.
      */
-    public static Result fixBroken(Region region, Block replacement) {
+    public static Edit fixBroken(Region region, Block replacement) {
         checkVolume(region);
         Level level = region.level();
-        long changed = 0;
+        List<Change> log = new ArrayList<>();
         for (int x = region.minX(); x <= region.maxX(); x++) {
             for (int y = region.minY(); y <= region.maxY(); y++) {
                 for (int z = region.minZ(); z <= region.maxZ(); z++) {
-                    if (isBroken(level, x, y, z) && place(level, x, y, z, replacement)) {
-                        changed++;
+                    if (isBroken(read(level, x, y, z))) {
+                        place(level, log, x, y, z, replacement);
                     }
                 }
             }
         }
-        return new Result(region.volume(), changed);
+        return new Edit(level, region.volume(), log);
     }
 
-    private static boolean isBroken(Level level, int x, int y, int z) {
-        try {
-            Block block = level.getBlock(x, y, z);
-            if (block == null || block instanceof BlockUnknown) {
-                return true;
+    /** Reemplaza los bloques con id {@code fromId} (canónico) por {@code to}. */
+    public static Edit replace(Region region, String fromId, Block to) {
+        checkVolume(region);
+        Level level = region.level();
+        List<Change> log = new ArrayList<>();
+        for (int x = region.minX(); x <= region.maxX(); x++) {
+            for (int y = region.minY(); y <= region.maxY(); y++) {
+                for (int z = region.minZ(); z <= region.maxZ(); z++) {
+                    Block current = read(level, x, y, z);
+                    if (current != null && !(current instanceof BlockUnknown) && fromId.equals(current.getId())) {
+                        place(level, log, x, y, z, to);
+                    }
+                }
             }
+        }
+        return new Edit(level, region.volume(), log);
+    }
+
+    /** Pone bloques en las caras laterales de la región (todas las alturas), sin tocar suelo ni techo. */
+    public static Edit walls(Region region, Block template) {
+        checkVolume(region);
+        Level level = region.level();
+        List<Change> log = new ArrayList<>();
+        for (int x = region.minX(); x <= region.maxX(); x++) {
+            for (int y = region.minY(); y <= region.maxY(); y++) {
+                for (int z = region.minZ(); z <= region.maxZ(); z++) {
+                    boolean side = x == region.minX() || x == region.maxX() || z == region.minZ() || z == region.maxZ();
+                    if (side) {
+                        place(level, log, x, y, z, template);
+                    }
+                }
+            }
+        }
+        return new Edit(level, region.volume(), log);
+    }
+
+    /** Cuenta los bloques con id canónico {@code id} dentro de la región. */
+    public static long count(Region region, String id) {
+        checkVolume(region);
+        Level level = region.level();
+        long total = 0;
+        for (int x = region.minX(); x <= region.maxX(); x++) {
+            for (int y = region.minY(); y <= region.maxY(); y++) {
+                for (int z = region.minZ(); z <= region.maxZ(); z++) {
+                    Block current = read(level, x, y, z);
+                    if (current != null && !(current instanceof BlockUnknown) && id.equals(current.getId())) {
+                        total++;
+                    }
+                }
+            }
+        }
+        return total;
+    }
+
+    /** Restaura los bloques anteriores de una operación, en orden inverso. */
+    public static int undo(Edit edit) {
+        int restored = 0;
+        for (int i = edit.changes().size() - 1; i >= 0; i--) {
+            Change c = edit.changes().get(i);
+            if (c.before() == null) {
+                continue;
+            }
+            try {
+                if (edit.level().setBlock(c.x(), c.y(), c.z(), c.before().clone(), true, false)) {
+                    restored++;
+                }
+            } catch (RuntimeException ignored) {
+                // Un bloque que no se puede restaurar no detiene el resto.
+            }
+        }
+        return restored;
+    }
+
+    private static Block read(Level level, int x, int y, int z) {
+        try {
+            return level.getBlock(x, y, z);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static boolean isBroken(Block block) {
+        if (block == null || block instanceof BlockUnknown) {
+            return true;
+        }
+        try {
             return Registries.BLOCK.findRegisteredIdentifier(block.getId()) == null;
         } catch (RuntimeException e) {
             return true;
         }
     }
 
-    private static boolean place(Level level, int x, int y, int z, Block template) {
-        try {
-            return level.setBlock(x, y, z, template.clone(), true, false);
-        } catch (RuntimeException e) {
-            return false;
+    private static void place(Level level, List<Change> log, int x, int y, int z, Block template) {
+        Change c = placeAt(level, x, y, z, template);
+        if (c != null) {
+            log.add(c);
         }
+    }
+
+    /**
+     * Coloca un bloque y devuelve el cambio para poder deshacerlo.
+     *
+     * @return el cambio, o null si no se pudo escribir
+     */
+    public static Change placeAt(Level level, int x, int y, int z, Block template) {
+        try {
+            Block before = read(level, x, y, z);
+            Block snapshot = before == null ? null : before.clone();
+            if (level.setBlock(x, y, z, template.clone(), true, false)) {
+                return new Change(x, y, z, snapshot);
+            }
+        } catch (RuntimeException ignored) {
+            // Un bloque que no se puede escribir se omite.
+        }
+        return null;
     }
 
     private static void checkVolume(Region region) {
