@@ -18,6 +18,7 @@ public final class SessionListener implements Listener {
             return;
         }
         String name = player.getName();
+        BatchJobs.stopNow(name);
         Selections.clear(name);
         Clipboard.clear(name);
         History.clear(name);

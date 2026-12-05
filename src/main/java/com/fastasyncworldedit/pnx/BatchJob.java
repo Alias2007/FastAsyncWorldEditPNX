@@ -1,0 +1,287 @@
+package com.fastasyncworldedit.pnx;
+
+import com.fastasyncworldedit.pnx.Selections.Region;
+import org.powernukkitx.block.Block;
+import org.powernukkitx.level.Level;
+
+import java.util.Iterator;
+
+/**
+ * Operación que se aplica por partes. Cada {@link #step()} procesa posiciones durante un tiempo fijo y
+ * devuelve el control al servidor, así que volúmenes grandes no congelan el hilo principal.
+ *
+ * <p>Los cambios se guardan en un {@link ChangeLog} con el contenido anterior de cada bloque, así que la
+ * operación completa, parcial o cancelada se puede deshacer con //undo.</p>
+ */
+public final class BatchJob {
+
+    /** Tiempo máximo por tick dedicado a esta operación. */
+    public static final long TICK_BUDGET_NANOS = 20_000_000L;
+
+    /** Un bloque deseado en una posición. Si {@code block} es null, esa posición no se toca. */
+    public record Target(int x, int y, int z, Block block) {
+    }
+
+    /** Regla de una caja: el bloque que debe quedar en la posición, o null para no tocarla. */
+    public interface Rule {
+        Block at(Level level, int x, int y, int z);
+    }
+
+    /** Origen de las posiciones que procesa el trabajo. */
+    public interface Source {
+        /** @return la siguiente posición, o null si ya no quedan. */
+        Target next();
+
+        /** Número de posiciones que recorre el origen, para mostrar el progreso. */
+        long total();
+
+        /** true si ninguna posición aparece dos veces. */
+        boolean uniquePositions();
+
+        /** Libera los recursos del origen cuando el trabajo termina o se cancela. */
+        default void close() {
+        }
+    }
+
+    private final Level level;
+    private final Source source;
+    private final ChangeLog log;
+    private final long total;
+    private long scanned;
+    private boolean finished;
+    private boolean cancelled;
+    private RuntimeException error;
+
+    public BatchJob(Level level, Source source) {
+        this.level = level;
+        this.source = source;
+        this.log = new ChangeLog(source.uniquePositions());
+        this.total = source.total();
+    }
+
+    /** Rellena la región con un bloque. */
+    public static BatchJob fill(Region region, Block template) {
+        return box(region, (level, x, y, z) -> template);
+    }
+
+    /** Reemplaza los bloques de la región que cumplen la máscara por un bloque del patrón. */
+    public static BatchJob replace(Region region, Replace.Mask mask, Replace.BlockPattern pattern) {
+        return box(region, (level, x, y, z) -> mask.matches(read(level, x, y, z)) ? pattern.pick() : null);
+    }
+
+    /** Paredes laterales de la región, en todas las alturas. */
+    public static BatchJob walls(Region region, Block template) {
+        return box(region, (level, x, y, z) -> (x == region.minX() || x == region.maxX()
+                || z == region.minZ() || z == region.maxZ()) ? template : null);
+    }
+
+    /** Todas las caras de la región: laterales, techo y suelo. */
+    public static BatchJob faces(Region region, Block template) {
+        return box(region, (level, x, y, z) -> (x == region.minX() || x == region.maxX()
+                || y == region.minY() || y == region.maxY()
+                || z == region.minZ() || z == region.maxZ()) ? template : null);
+    }
+
+    /** Restaura el contenido anterior de una operación (deshacer o rehacer). */
+    public static BatchJob restore(RegionEditor.Edit edit) {
+        return new BatchJob(edit.level(), new LogSource(edit.changes()));
+    }
+
+    private static BatchJob box(Region region, Rule rule) {
+        return new BatchJob(region.level(), new BoxSource(region, rule));
+    }
+
+    /**
+     * Procesa posiciones hasta agotar el presupuesto del tick.
+     *
+     * @return true si el trabajo terminó (completo, cancelado o con error)
+     */
+    public boolean step() {
+        if (finished) {
+            return true;
+        }
+        long deadline = System.nanoTime() + TICK_BUDGET_NANOS;
+        try {
+            for (long i = 1; ; i++) {
+                if ((i & 1023) == 0 && System.nanoTime() > deadline) {
+                    return false;
+                }
+                Target target = source.next();
+                if (target == null) {
+                    finish();
+                    return true;
+                }
+                scanned++;
+                if (target.block() != null) {
+                    apply(target);
+                }
+            }
+        } catch (RuntimeException e) {
+            error = e;
+            finish();
+            return true;
+        }
+    }
+
+    /** Detiene el trabajo. Lo ya cambiado queda registrado para deshacerlo. */
+    public void cancel() {
+        if (!finished) {
+            cancelled = true;
+            finish();
+        }
+    }
+
+    /** Cierra el registro y devuelve la operación con todo lo cambiado hasta ahora. */
+    public RegionEditor.Edit result() {
+        log.seal();
+        return new RegionEditor.Edit(level, scanned, log);
+    }
+
+    public boolean finished() {
+        return finished;
+    }
+
+    public boolean cancelled() {
+        return cancelled;
+    }
+
+    /** Error que detuvo el trabajo, o null si no hubo. */
+    public RuntimeException error() {
+        return error;
+    }
+
+    public long scanned() {
+        return scanned;
+    }
+
+    public long total() {
+        return total;
+    }
+
+    public int changed() {
+        return log.size();
+    }
+
+    private void finish() {
+        finished = true;
+        source.close();
+    }
+
+    private void apply(Target target) {
+        Block current = read(level, target.x(), target.y(), target.z());
+        boolean wrote;
+        try {
+            wrote = level.setBlock(target.x(), target.y(), target.z(), target.block().clone(), true, false);
+        } catch (RuntimeException ignored) {
+            // Igual que RegionEditor.placeAt: un bloque que no se puede escribir se omite.
+            return;
+        }
+        if (wrote) {
+            log.add(new RegionEditor.Change(target.x(), target.y(), target.z(),
+                    current == null ? null : current.clone()));
+        }
+    }
+
+    /** Lee un bloque. Devuelve null si el nivel no lo puede leer. */
+    static Block read(Level level, int x, int y, int z) {
+        try {
+            return level.getBlock(x, y, z);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** Recorre la caja región por región, en orden X, Z, Y. */
+    private static final class BoxSource implements Source {
+        private final Region region;
+        private final Rule rule;
+        private final long total;
+        private int x;
+        private int y;
+        private int z;
+        private boolean done;
+
+        BoxSource(Region region, Rule rule) {
+            this.region = region;
+            this.rule = rule;
+            this.total = region.volume();
+            this.x = region.minX();
+            this.y = region.minY();
+            this.z = region.minZ();
+        }
+
+        @Override
+        public Target next() {
+            if (done) {
+                return null;
+            }
+            int cx = x;
+            int cy = y;
+            int cz = z;
+            Block block = rule.at(region.level(), cx, cy, cz);
+            if (++z > region.maxZ()) {
+                z = region.minZ();
+                if (++y > region.maxY()) {
+                    y = region.minY();
+                    if (++x > region.maxX()) {
+                        done = true;
+                    }
+                }
+            }
+            return new Target(cx, cy, cz, block);
+        }
+
+        @Override
+        public long total() {
+            return total;
+        }
+
+        @Override
+        public boolean uniquePositions() {
+            return true;
+        }
+    }
+
+    /** Recorre los cambios de un registro, para restaurarlos. */
+    private static final class LogSource implements Source {
+        private final ChangeLog log;
+        private final Iterator<RegionEditor.Change> changes;
+
+        LogSource(ChangeLog log) {
+            this.log = log;
+            this.changes = log.restoreOrder();
+        }
+
+        @Override
+        public Target next() {
+            if (!changes.hasNext()) {
+                return null;
+            }
+            RegionEditor.Change change = changes.next();
+            return new Target(change.x(), change.y(), change.z(), change.before());
+        }
+
+        @Override
+        public long total() {
+            return log.size();
+        }
+
+        @Override
+        public boolean uniquePositions() {
+            return log.unique();
+        }
+
+        /** Al terminar la restauración el registro ya no se necesita: se libera el archivo temporal. */
+        @Override
+        public void close() {
+            if (changes instanceof AutoCloseable closeable) {
+                try {
+                    closeable.close();
+                } catch (Exception ignored) {
+                    // El archivo se borra igualmente en discard().
+                }
+            }
+            log.discard();
+        }
+    }
+}

@@ -85,7 +85,7 @@ public final class Brush {
             throw new IllegalArgumentException("La brocha de radio " + r + " supera el máximo de "
                     + RegionEditor.MAX_VOLUME + " bloques.");
         }
-        List<RegionEditor.Change> log = new ArrayList<>();
+        ChangeLog log = new ChangeLog();
         long scanned = 0;
         for (int dx = -r; dx <= r; dx++) {
             for (int dy = -r; dy <= r; dy++) {

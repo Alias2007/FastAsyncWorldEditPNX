@@ -17,7 +17,7 @@ Plugin inicial de edición de mundo para PowerNukkitX (rama master, API `3.0.6`)
 | `//rotate <90\|180\|270>` | Gira el portapapeles alrededor del eje vertical |
 | `//flipclip <x\|y\|z>` | Voltea el portapapeles a lo largo de un eje |
 | `//clearclipboard` | Borra el portapapeles |
-| `//undo [n]` | Deshace la última operación, o las `n` últimas (hasta 20 por jugador, y como máximo 2 millones de bloques guardados) |
+| `//undo [n]` | Deshace la última operación, o las `n` últimas (hasta 20 por jugador; las grandes se deshacen por lotes) |
 | `//redo [n]` | Rehace la última operación deshecha, o las `n` últimas. Una operación nueva borra lo que se podía rehacer |
 | `//replacenear <radio> [de] <a>` | Reemplaza bloques en un cubo alrededor de tu posición (radio 1 a 50) |
 | `//extinguish [radio]` | Quita el fuego y el fuego de alma en un cubo alrededor de tu posición (radio 20 por defecto, máximo 50) |
@@ -26,6 +26,7 @@ Plugin inicial de edición de mundo para PowerNukkitX (rama master, API `3.0.6`)
 | `//pyramid <bloque> [tamaño]` | Pirámide sólida centrada en tu posición, con la base a tu altura (tamaño 5 por defecto, máximo 30) |
 | `//thaw [radio]` | Convierte hielo en agua y quita la nieve en un cubo alrededor de ti (radio 10 por defecto, máximo 50) |
 | `//clearhistory` | Borra el historial de `//undo` y `//redo` del jugador |
+| `//cancel` | Cancela la operación por lotes en curso. Lo ya cambiado queda en el historial (`//undo` o `//redo`) |
 | `//hsphere <bloque> [radio]` | Esfera hueca (solo la cáscara) centrada en tu posición (radio 3 por defecto, máximo 15) |
 | `//hcyl <bloque> [radio]` | Cilindro hueco (solo la cáscara) centrado en tu posición (radio 3 por defecto, máximo 15) |
 | `//cone <bloque> [radio] [altura]` | Cono sólido con la base a tus pies. El radio baja de forma lineal hasta la cima (radio 5 y altura 10 por defecto; máximos 30 y 60) |
@@ -72,7 +73,7 @@ Plugin inicial de edición de mundo para PowerNukkitX (rama master, API `3.0.6`)
 | `//fawehelp` | Lista los comandos |
 
 Los ids de bloque deben existir en el registro de PNX; si no, el comando se rechaza sin tocar el mundo.
-Cada operación tiene un máximo de 1 000 000 de bloques.
+Cada operación tiene un máximo de 1 000 000 de bloques, salvo //set, //replace, //walls, //faces, //undo y //redo: esas se hacen por lotes, repartidas entre ticks, con progreso y hasta 1 000 000 000 de bloques. Puedes detener un lote con //cancel.
 Los comandos se escriben con dos barras, como en WorldEdit (`//set`, `//pos1`).
 
 ## Compilar
@@ -97,8 +98,8 @@ La versión de API del servidor objetivo sigue siendo 3.0.6; esta coordenada es 
 - No hay permisos: cualquier jugador puede usar los comandos.
 - Formas de la brocha: esfera (radio r), cilindro vertical (radio r, altura 2r+1) y cubo (lado 2r+1). Son las de WorldEdit solo en nombre: las formas no son idénticas.
 - Los esquemas se guardan como `.schematic` NBT clásico MCEdit/WorldEdit y se pueden cargar desde `.schematic` o Sponge `.schem` v2/v3. El guardado clásico dispone de una tabla de equivalencias de bloques antiguos; los bloques modernos sin equivalente se sustituyen por piedra y se informa el total. El portapapeles actual conserva el tipo de bloque, pero no restaura estados completos (orientación, conexiones y variantes), inventarios de cofres, textos de carteles, block entities ni entidades.
-- Todas las operaciones se ejecutan en el hilo principal; con selecciones grandes puede haber lag.
-- El historial de `//undo` guarda copias de los bloques originales en memoria. Se limita a 20 operaciones y a 2 millones de bloques por pila; la operación más reciente siempre se conserva aunque supere ese tope. Al salir del servidor se borran la selección, el portapapeles, el historial y la simetría del jugador.
+- Las operaciones normales se ejecutan de golpe en el hilo principal y pueden causar lag. Las de lotes se reparten entre ticks con un presupuesto de 20 ms por tick. Los esquemas, //copy, //paste, //move, //stack, //flip y las formas siguen limitados a 1 000 000 de bloques por operación.
+- El historial de `//undo` guarda los bloques originales. Las operaciones normales van en memoria y se limitan a 20 operaciones y 2 millones de bloques por pila. Las grandes (lotes) pasan a un archivo temporal, con un máximo de 4 GB por pila; la operación más reciente siempre se conserva. Al salir del servidor se borran la selección, el portapapeles, el historial y la simetría del jugador.
 - `//fixblock` no puede mostrar el id original de un bloque no válido, porque PNX lo convierte en `BlockUnknown`
   al cargarlo; solo informa cuántos reemplazó.
 - No probado contra un servidor real. El código compila contra stubs de las clases de PNX que usa (firmas comprobadas en el código fuente de PNX master), pero no se ha compilado contra el jar real ni ejecutado en un servidor.

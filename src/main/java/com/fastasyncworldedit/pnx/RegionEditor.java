@@ -18,6 +18,12 @@ public final class RegionEditor {
     /** Límite de bloques por operación para no bloquear el hilo principal. */
     public static final long MAX_VOLUME = 1_000_000L;
 
+    /**
+     * Límite de bloques para las operaciones por lotes (//set, //replace, //walls, //faces, //undo, //redo).
+     * Se reparten entre ticks y se pueden cancelar con //cancel.
+     */
+    public static final long BATCH_MAX_VOLUME = 1_000_000_000L;
+
     /** Bloque que usa //fixblock si no indicas uno. */
     public static final String DEFAULT_FIX_BLOCK = "minecraft:stone";
 
@@ -31,7 +37,7 @@ public final class RegionEditor {
     }
 
     /** Resultado de una operación: nivel, volumen revisado y cambios hechos. */
-    public record Edit(Level level, long scanned, List<Change> changes) {
+    public record Edit(Level level, long scanned, ChangeLog changes) {
         public int changed() {
             return changes.size();
         }
@@ -59,7 +65,7 @@ public final class RegionEditor {
     public static Edit fill(Region region, Block template) {
         checkVolume(region);
         Level level = region.level();
-        List<Change> log = new ArrayList<>();
+        ChangeLog log = new ChangeLog();
         for (int x = region.minX(); x <= region.maxX(); x++) {
             for (int y = region.minY(); y <= region.maxY(); y++) {
                 for (int z = region.minZ(); z <= region.maxZ(); z++) {
@@ -77,7 +83,7 @@ public final class RegionEditor {
     public static Edit fixBroken(Region region, Block replacement) {
         checkVolume(region);
         Level level = region.level();
-        List<Change> log = new ArrayList<>();
+        ChangeLog log = new ChangeLog();
         for (int x = region.minX(); x <= region.maxX(); x++) {
             for (int y = region.minY(); y <= region.maxY(); y++) {
                 for (int z = region.minZ(); z <= region.maxZ(); z++) {
@@ -94,7 +100,7 @@ public final class RegionEditor {
     public static Edit replaceWith(Region region, Replace.Mask mask, Replace.BlockPattern pattern) {
         checkVolume(region);
         Level level = region.level();
-        List<Change> log = new ArrayList<>();
+        ChangeLog log = new ChangeLog();
         for (int x = region.minX(); x <= region.maxX(); x++) {
             for (int y = region.minY(); y <= region.maxY(); y++) {
                 for (int z = region.minZ(); z <= region.maxZ(); z++) {
@@ -111,7 +117,7 @@ public final class RegionEditor {
     public static Edit walls(Region region, Block template) {
         checkVolume(region);
         Level level = region.level();
-        List<Change> log = new ArrayList<>();
+        ChangeLog log = new ChangeLog();
         for (int x = region.minX(); x <= region.maxX(); x++) {
             for (int y = region.minY(); y <= region.maxY(); y++) {
                 for (int z = region.minZ(); z <= region.maxZ(); z++) {
@@ -129,7 +135,7 @@ public final class RegionEditor {
     public static Edit faces(Region region, Block template) {
         checkVolume(region);
         Level level = region.level();
-        List<Change> log = new ArrayList<>();
+        ChangeLog log = new ChangeLog();
         for (int x = region.minX(); x <= region.maxX(); x++) {
             for (int y = region.minY(); y <= region.maxY(); y++) {
                 for (int z = region.minZ(); z <= region.maxZ(); z++) {
@@ -185,7 +191,7 @@ public final class RegionEditor {
         if (volume > MAX_VOLUME) {
             throw new IllegalArgumentException("El cubo es demasiado grande (máximo " + MAX_VOLUME + " bloques).");
         }
-        List<Change> log = new ArrayList<>();
+        ChangeLog log = new ChangeLog();
         for (int x = cx - radius; x <= cx + radius; x++) {
             for (int z = cz - radius; z <= cz + radius; z++) {
                 for (int y = cy + radius; y >= cy - radius; y--) {
@@ -262,7 +268,7 @@ public final class RegionEditor {
             heights = next;
         }
 
-        List<Change> log = new ArrayList<>();
+        ChangeLog log = new ChangeLog();
         for (int x = 0; x < sx; x++) {
             for (int z = 0; z < sz; z++) {
                 int wx = region.minX() + x;
@@ -299,7 +305,7 @@ public final class RegionEditor {
         if (volume > MAX_VOLUME) {
             throw new IllegalArgumentException("La pirámide es demasiado grande (máximo " + MAX_VOLUME + " bloques).");
         }
-        List<Change> log = new ArrayList<>();
+        ChangeLog log = new ChangeLog();
         for (int layer = 0; layer < size; layer++) {
             int half = size - 1 - layer;
             for (int x = cx - half; x <= cx + half; x++) {
@@ -322,7 +328,7 @@ public final class RegionEditor {
         if (volume > MAX_VOLUME) {
             throw new IllegalArgumentException("El cono es demasiado grande (máximo " + MAX_VOLUME + " bloques).");
         }
-        List<Change> log = new ArrayList<>();
+        ChangeLog log = new ChangeLog();
         for (int layer = 0; layer < height; layer++) {
             int rl = (int) Math.round((double) radius * (height - layer) / height);
             int limit = rl * rl + rl;
@@ -349,7 +355,7 @@ public final class RegionEditor {
         if (volume > MAX_VOLUME) {
             throw new IllegalArgumentException("La forma es demasiado grande (máximo " + MAX_VOLUME + " bloques).");
         }
-        List<Change> log = new ArrayList<>();
+        ChangeLog log = new ChangeLog();
         for (int dx = -radius; dx <= radius; dx++) {
             for (int dy = -radius; dy <= radius; dy++) {
                 for (int dz = -radius; dz <= radius; dz++) {
@@ -370,7 +376,7 @@ public final class RegionEditor {
     public static Edit outline(Region region, Block template) {
         checkVolume(region);
         Level level = region.level();
-        List<Change> log = new ArrayList<>();
+        ChangeLog log = new ChangeLog();
         for (int x = region.minX(); x <= region.maxX(); x++) {
             for (int y = region.minY(); y <= region.maxY(); y++) {
                 for (int z = region.minZ(); z <= region.maxZ(); z++) {
@@ -398,7 +404,7 @@ public final class RegionEditor {
         if (volume > MAX_VOLUME) {
             throw new IllegalArgumentException("El toro es demasiado grande (máximo " + MAX_VOLUME + " bloques).");
         }
-        List<Change> log = new ArrayList<>();
+        ChangeLog log = new ChangeLog();
         for (int dx = -reach; dx <= reach; dx++) {
             for (int dz = -reach; dz <= reach; dz++) {
                 double ring = Math.sqrt((double) dx * dx + (double) dz * dz) - majorR;
@@ -425,7 +431,7 @@ public final class RegionEditor {
     /** Cubo sólido de lado 2r+1 centrado en (cx, cy, cz). */
     public static Edit cube(Level level, int cx, int cy, int cz, int radius, Block template) {
         long volume = checkedCubeVolume(radius, "El cubo");
-        List<Change> log = new ArrayList<>();
+        ChangeLog log = new ChangeLog();
         for (int dx = -radius; dx <= radius; dx++) {
             for (int dy = -radius; dy <= radius; dy++) {
                 for (int dz = -radius; dz <= radius; dz++) {
@@ -439,7 +445,7 @@ public final class RegionEditor {
     /** Cubo hueco: solo la cáscara exterior del cubo de radio r. */
     public static Edit hollowCube(Level level, int cx, int cy, int cz, int radius, Block template) {
         long volume = checkedCubeVolume(radius, "El cubo");
-        List<Change> log = new ArrayList<>();
+        ChangeLog log = new ChangeLog();
         for (int dx = -radius; dx <= radius; dx++) {
             for (int dy = -radius; dy <= radius; dy++) {
                 for (int dz = -radius; dz <= radius; dz++) {
@@ -455,7 +461,7 @@ public final class RegionEditor {
     /** Media esfera sólida por encima de (cx, cy, cz): la mitad con dy >= 0. */
     public static Edit dome(Level level, int cx, int cy, int cz, int radius, Block template) {
         long volume = checkedCubeVolume(radius, "La cúpula");
-        List<Change> log = new ArrayList<>();
+        ChangeLog log = new ChangeLog();
         for (int dx = -radius; dx <= radius; dx++) {
             for (int dy = 0; dy <= radius; dy++) {
                 for (int dz = -radius; dz <= radius; dz++) {
@@ -472,7 +478,7 @@ public final class RegionEditor {
     public static Edit ring(Level level, int cx, int cy, int cz, int radius, int thickness, Block template) {
         long volume = checkedCubeVolume(radius, "El anillo");
         int inner = (radius - thickness) * (radius - thickness);
-        List<Change> log = new ArrayList<>();
+        ChangeLog log = new ChangeLog();
         for (int dx = -radius; dx <= radius; dx++) {
             for (int dz = -radius; dz <= radius; dz++) {
                 int d2 = dx * dx + dz * dz;
@@ -494,7 +500,7 @@ public final class RegionEditor {
         if (volume > MAX_VOLUME) {
             throw new IllegalArgumentException("La pirámide es demasiado grande (máximo " + MAX_VOLUME + " bloques).");
         }
-        List<Change> log = new ArrayList<>();
+        ChangeLog log = new ChangeLog();
         for (int layer = 0; layer < size; layer++) {
             int half = size - 1 - layer;
             for (int x = cx - half; x <= cx + half; x++) {
@@ -511,7 +517,7 @@ public final class RegionEditor {
     /** Dibuja una línea de bloques entre dos puntos. */
     public static Edit line(Level level, int x1, int y1, int z1, int x2, int y2, int z2, Block template) {
         List<int[]> points = linePoints(x1, y1, z1, x2, y2, z2);
-        List<Change> log = new ArrayList<>();
+        ChangeLog log = new ChangeLog();
         for (int[] p : points) {
             place(level, log, p[0], p[1], p[2], template);
         }
@@ -522,7 +528,7 @@ public final class RegionEditor {
     public static Edit hollow(Region region, Block air) {
         checkVolume(region);
         Level level = region.level();
-        List<Change> log = new ArrayList<>();
+        ChangeLog log = new ChangeLog();
         for (int x = region.minX(); x <= region.maxX(); x++) {
             for (int y = region.minY(); y <= region.maxY(); y++) {
                 for (int z = region.minZ(); z <= region.maxZ(); z++) {
@@ -547,7 +553,7 @@ public final class RegionEditor {
         int sx = snapshot.sizeX();
         int sy = snapshot.sizeY();
         int sz = snapshot.sizeZ();
-        List<Change> log = new ArrayList<>();
+        ChangeLog log = new ChangeLog();
         for (int x = 0; x < sx; x++) {
             for (int y = 0; y < sy; y++) {
                 for (int z = 0; z < sz; z++) {
@@ -594,7 +600,7 @@ public final class RegionEditor {
     public static Edit naturalize(Region region, Block top, Block layer, Block deep) {
         checkVolume(region);
         Level level = region.level();
-        List<Change> log = new ArrayList<>();
+        ChangeLog log = new ChangeLog();
         for (int x = region.minX(); x <= region.maxX(); x++) {
             for (int z = region.minZ(); z <= region.maxZ(); z++) {
                 int surface = Integer.MIN_VALUE;
@@ -627,7 +633,7 @@ public final class RegionEditor {
         if (side * side * depth > MAX_VOLUME) {
             throw new IllegalArgumentException("El relleno supera el máximo de " + MAX_VOLUME + " bloques.");
         }
-        List<Change> log = new ArrayList<>();
+        ChangeLog log = new ChangeLog();
         for (int dx = -radius; dx <= radius; dx++) {
             for (int dz = -radius; dz <= radius; dz++) {
                 if (dx * dx + dz * dz > radius * radius) {
@@ -650,7 +656,7 @@ public final class RegionEditor {
     public static Edit green(Region region, Block grass, Block dirt) {
         checkVolume(region);
         Level level = region.level();
-        List<Change> log = new ArrayList<>();
+        ChangeLog log = new ChangeLog();
         for (int x = region.minX(); x <= region.maxX(); x++) {
             for (int y = region.minY(); y <= region.maxY(); y++) {
                 for (int z = region.minZ(); z <= region.maxZ(); z++) {
@@ -712,31 +718,14 @@ public final class RegionEditor {
      * (con lo que había antes de restaurar), para poder rehacerla.
      */
     public static Edit restore(Edit edit) {
-        List<Change> changes = edit.changes();
-        Level level = edit.level();
-        Block[] current = new Block[changes.size()];
-        for (int i = 0; i < changes.size(); i++) {
-            Change c = changes.get(i);
-            Block b = read(level, c.x(), c.y(), c.z());
-            current[i] = b == null ? null : b.clone();
+        BatchJob job = BatchJob.restore(edit);
+        while (!job.step()) {
+            // Cada paso respeta el presupuesto de tiempo; aquí se espera a que termine.
         }
-        List<Change> inverse = new ArrayList<>(changes.size());
-        for (int i = 0; i < changes.size(); i++) {
-            Change c = changes.get(i);
-            inverse.add(new Change(c.x(), c.y(), c.z(), current[i]));
+        if (job.error() != null) {
+            throw job.error();
         }
-        for (int i = changes.size() - 1; i >= 0; i--) {
-            Change c = changes.get(i);
-            if (c.before() == null) {
-                continue;
-            }
-            try {
-                level.setBlock(c.x(), c.y(), c.z(), c.before().clone(), true, false);
-            } catch (RuntimeException ignored) {
-                // Un bloque que no se puede restaurar no detiene el resto.
-            }
-        }
-        return new Edit(level, edit.scanned(), inverse);
+        return job.result();
     }
 
     /** Mueve el contenido de la región {@code (dx, dy, dz)} bloques y deja {@code air} donde estaba. */
@@ -746,8 +735,7 @@ public final class RegionEditor {
         Edit cleared = fill(region, air);
         Edit pasted = Clipboard.paste(clip, region.level(),
                 region.minX() + dx, region.minY() + dy, region.minZ() + dz);
-        List<Change> all = new ArrayList<>(cleared.changes());
-        all.addAll(pasted.changes());
+        ChangeLog all = new ChangeLog().addAll(cleared.changes()).addAll(pasted.changes());
         return new Edit(region.level(), region.volume(), all);
     }
 
@@ -760,7 +748,7 @@ public final class RegionEditor {
             throw new IllegalArgumentException("El apilado produciría " + total + " bloques; el máximo es "
                     + MAX_VOLUME + ".");
         }
-        List<Change> all = new ArrayList<>();
+        ChangeLog all = new ChangeLog();
         for (int i = 1; i <= count; i++) {
             Edit step = Clipboard.paste(clip, region.level(),
                     region.minX() + dx * clip.sizeX() * i,
@@ -775,7 +763,7 @@ public final class RegionEditor {
     public static Edit overlay(Region region, Block block) {
         checkVolume(region);
         Level level = region.level();
-        List<Change> log = new ArrayList<>();
+        ChangeLog log = new ChangeLog();
         for (int x = region.minX(); x <= region.maxX(); x++) {
             for (int z = region.minZ(); z <= region.maxZ(); z++) {
                 for (int y = region.maxY(); y >= region.minY(); y--) {
@@ -817,7 +805,7 @@ public final class RegionEditor {
         }
     }
 
-    private static void place(Level level, List<Change> log, int x, int y, int z, Block template) {
+    private static void place(Level level, ChangeLog log, int x, int y, int z, Block template) {
         Change c = placeAt(level, x, y, z, template);
         if (c != null) {
             log.add(c);
@@ -844,7 +832,7 @@ public final class RegionEditor {
 
     /** Coloca un bloque en una sola posición (por ejemplo, una plataforma de //up -g) como edición deshacible. */
     public static Edit platformAt(Level level, int x, int y, int z, Block template) {
-        List<Change> log = new ArrayList<>();
+        ChangeLog log = new ChangeLog();
         place(level, log, x, y, z, template);
         return new Edit(level, 1, log);
     }

@@ -140,6 +140,6 @@ public final class Symmetry {
                 first.putIfAbsent(change.x() + "," + change.y() + "," + change.z(), change);
             }
         }
-        return new Edit(level, scanned, new ArrayList<>(first.values()));
+        return new Edit(level, scanned, new ChangeLog().addAll(first.values()));
     }
 }

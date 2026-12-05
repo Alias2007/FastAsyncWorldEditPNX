@@ -67,7 +67,7 @@ public final class Clipboard {
             throw new IllegalArgumentException(
                     "El portapapeles tiene " + clip.volume() + " bloques; el máximo es " + RegionEditor.MAX_VOLUME + ".");
         }
-        java.util.List<RegionEditor.Change> log = new java.util.ArrayList<>();
+        ChangeLog log = new ChangeLog();
         for (int x = 0; x < clip.sizeX(); x++) {
             for (int y = 0; y < clip.sizeY(); y++) {
                 for (int z = 0; z < clip.sizeZ(); z++) {

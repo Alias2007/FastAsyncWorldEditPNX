@@ -12,14 +12,17 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class History {
 
-    /** Operaciones guardadas por jugador. */
+    /** Operaciones guardadas por jugador y por pila. */
     public static final int MAX_ENTRIES = 20;
 
     /**
-     * Bloques cambiados guardados por pila de cada jugador. Evita que 20 operaciones grandes
-     * ocupen varios gigas de memoria. La operación más reciente siempre se conserva.
+     * Bloques guardados en memoria por pila. La operación más reciente siempre se conserva,
+     * aunque supere este tope.
      */
-    public static final long MAX_TOTAL_CHANGES = 2_000_000L;
+    public static final long MAX_MEMORY_CHANGES = 2_000_000L;
+
+    /** Bytes guardados en disco por pila (operaciones por lotes). */
+    public static final long MAX_DISK_BYTES = 4L * 1024 * 1024 * 1024;
 
     private static final Map<String, Deque<RegionEditor.Edit>> UNDO = new ConcurrentHashMap<>();
     private static final Map<String, Deque<RegionEditor.Edit>> REDO = new ConcurrentHashMap<>();
@@ -32,7 +35,7 @@ public final class History {
         if (edit.changed() == 0) {
             return;
         }
-        REDO.remove(player);
+        discardAll(REDO.remove(player));
         pushUndo(player, edit);
     }
 
@@ -48,24 +51,6 @@ public final class History {
         trim(deque);
     }
 
-    /** Quita las operaciones más antiguas hasta cumplir el tope de operaciones y de bloques. */
-    private static void trim(Deque<RegionEditor.Edit> deque) {
-        while (deque.size() > MAX_ENTRIES) {
-            deque.removeLast();
-        }
-        while (deque.size() > 1 && totalChanges(deque) > MAX_TOTAL_CHANGES) {
-            deque.removeLast();
-        }
-    }
-
-    private static long totalChanges(Deque<RegionEditor.Edit> deque) {
-        long total = 0;
-        for (RegionEditor.Edit edit : deque) {
-            total += edit.changed();
-        }
-        return total;
-    }
-
     public static synchronized Optional<RegionEditor.Edit> popUndo(String player) {
         return pop(UNDO, player);
     }
@@ -74,10 +59,49 @@ public final class History {
         return pop(REDO, player);
     }
 
-    /** Borra todo el historial de deshacer y rehacer del jugador. */
+    /** Borra todo el historial de deshacer y rehacer del jugador, y sus archivos temporales. */
     public static synchronized void clear(String player) {
-        UNDO.remove(player);
-        REDO.remove(player);
+        discardAll(UNDO.remove(player));
+        discardAll(REDO.remove(player));
+    }
+
+    /** Quita las operaciones más antiguas hasta cumplir los topes de cantidad, memoria y disco. */
+    private static void trim(Deque<RegionEditor.Edit> deque) {
+        while (deque.size() > MAX_ENTRIES) {
+            discard(deque.removeLast());
+        }
+        while (deque.size() > 1 && (memoryOf(deque) > MAX_MEMORY_CHANGES || diskOf(deque) > MAX_DISK_BYTES)) {
+            discard(deque.removeLast());
+        }
+    }
+
+    private static long memoryOf(Deque<RegionEditor.Edit> deque) {
+        long total = 0;
+        for (RegionEditor.Edit edit : deque) {
+            total += edit.changes().inMemory();
+        }
+        return total;
+    }
+
+    private static long diskOf(Deque<RegionEditor.Edit> deque) {
+        long total = 0;
+        for (RegionEditor.Edit edit : deque) {
+            total += edit.changes().diskBytes();
+        }
+        return total;
+    }
+
+    private static void discard(RegionEditor.Edit edit) {
+        edit.changes().discard();
+    }
+
+    private static void discardAll(Deque<RegionEditor.Edit> deque) {
+        if (deque == null) {
+            return;
+        }
+        for (RegionEditor.Edit edit : deque) {
+            discard(edit);
+        }
     }
 
     private static Optional<RegionEditor.Edit> pop(Map<String, Deque<RegionEditor.Edit>> map, String player) {

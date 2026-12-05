@@ -25,8 +25,9 @@ import java.util.Optional;
  */
 public final class Commands {
 
-    private static final String OK = "§a[FAWE] §r";
-    private static final String ERR = "§c[FAWE] §r";
+    static final String OK = "§a[FAWE] §r";
+    static final String ERR = "§c[FAWE] §r";
+    private static final String BUSY = "Ya tienes una operación por lotes en curso. Usa //cancel para detenerla.";
 
     private Commands() {
     }
@@ -62,7 +63,7 @@ public final class Commands {
                         "bloques de anillo", (level, x, y, z, r, block) -> RegionEditor.ring(level, x, y, z, r, 1, block)),
                 new PlayerShapeCommand("hpyramid", "Pirámide hueca centrada en tu posición", 5, 30,
                         "bloques de pirámide hueca", RegionEditor::hollowPyramid),
-                new EraseCommand(), new LayerCommand(true), new LayerCommand(false), new ItemIdCommand(),
+                new EraseCommand(), new LayerCommand(true), new LayerCommand(false), new ItemIdCommand(), new CancelCommand(),
                 new ScatterCommand(), new InfoCommand(),
                 new FaweHelpCommand()
         };
@@ -105,6 +106,10 @@ public final class Commands {
     /** Aplica una operación sobre la región y la guarda en el historial. */
     private static void runEdit(CommandSender sender, Player player, Region region, java.util.function.Supplier<Edit> op,
             String summary) {
+        if (BatchJobs.isRunning(player.getName())) {
+            sendError(sender, BUSY);
+            return;
+        }
         try {
             Edit edit = op.get();
             History.push(player.getName(), edit);
@@ -113,6 +118,63 @@ public final class Commands {
             sendError(sender, e.getMessage());
         } catch (RuntimeException e) {
             sendInternalError(sender, e);
+        }
+    }
+
+    /**
+     * Operaciones de más de {@link RegionEditor#MAX_VOLUME} bloques: se hacen por lotes para no bloquear el
+     * servidor.
+     *
+     * @return true si el comando ya se encargó (se inició el lote o se rechazó)
+     */
+    private static boolean batchIfLarge(CommandSender sender, Player player, Region region,
+            java.util.function.Supplier<BatchJob> job, String summary) {
+        if (region.volume() <= RegionEditor.MAX_VOLUME) {
+            return false;
+        }
+        String name = player.getName();
+        if (region.volume() > RegionEditor.BATCH_MAX_VOLUME) {
+            sendError(sender, "La selección tiene " + fmt(region.volume()) + " bloques; el máximo es "
+                    + fmt(RegionEditor.BATCH_MAX_VOLUME) + ".");
+            return true;
+        }
+        if (BatchJobs.isRunning(name)) {
+            sendError(sender, BUSY);
+            return true;
+        }
+        BatchJobs.start(name, sender, summary, job.get(), edit -> History.push(name, edit));
+        return true;
+    }
+
+    /** Restaura por lotes una operación grande. Al terminar, el resultado va a la otra pila del historial. */
+    private static void startBatchRestore(CommandSender sender, String name, Edit edit, boolean undo) {
+        BatchJobs.start(name, sender, "bloques restaurados", BatchJob.restore(edit), inverse -> {
+            if (undo) {
+                History.pushRedo(name, inverse);
+            } else {
+                History.pushUndo(name, inverse);
+            }
+        });
+    }
+
+    /** //cancel: detiene la operación por lotes en curso. Lo ya cambiado queda en el historial. */
+    public static final class CancelCommand extends Command {
+        public CancelCommand() {
+            super("/cancel", "Cancela la operación por lotes en curso", "//cancel");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            if (!BatchJobs.cancel(player.getName())) {
+                sendError(sender, "No tienes ninguna operación por lotes en curso.");
+                return true;
+            }
+            sender.sendMessage(OK + "Cancelando la operación. Lo ya cambiado queda en el historial.");
+            return true;
         }
     }
 
@@ -202,7 +264,12 @@ public final class Commands {
             if (region.isEmpty()) {
                 return true;
             }
-            runEdit(sender, player, region.get(), () -> RegionEditor.fill(region.get(), template),
+            Region target = region.get();
+            if (batchIfLarge(sender, player, target, () -> BatchJob.fill(target, template),
+                    "bloques cambiados a " + args[0])) {
+                return true;
+            }
+            runEdit(sender, player, target, () -> RegionEditor.fill(target, template),
                     "bloques cambiados a " + args[0]);
             return true;
         }
@@ -239,7 +306,12 @@ public final class Commands {
             if (region.isEmpty()) {
                 return true;
             }
-            runEdit(sender, player, region.get(), () -> RegionEditor.replaceWith(region.get(), mask, pattern),
+            Region target = region.get();
+            if (batchIfLarge(sender, player, target, () -> BatchJob.replace(target, mask, pattern),
+                    "bloques reemplazados por " + toSpec)) {
+                return true;
+            }
+            runEdit(sender, player, target, () -> RegionEditor.replaceWith(target, mask, pattern),
                     "bloques reemplazados por " + toSpec);
             return true;
         }
@@ -269,7 +341,12 @@ public final class Commands {
             if (region.isEmpty()) {
                 return true;
             }
-            runEdit(sender, player, region.get(), () -> RegionEditor.walls(region.get(), template),
+            Region target = region.get();
+            if (batchIfLarge(sender, player, target, () -> BatchJob.walls(target, template),
+                    "bloques puestos en las paredes con " + args[0])) {
+                return true;
+            }
+            runEdit(sender, player, target, () -> RegionEditor.walls(target, template),
                     "bloques puestos en las paredes con " + args[0]);
             return true;
         }
@@ -440,6 +517,10 @@ public final class Commands {
                     return true;
                 }
             }
+            if (BatchJobs.isRunning(player.getName())) {
+                sendError(sender, BUSY);
+                return true;
+            }
             int done = 0;
             long changed = 0;
             for (int i = 0; i < times; i++) {
@@ -447,7 +528,21 @@ public final class Commands {
                 if (edit.isEmpty()) {
                     break;
                 }
-                Edit inverse = RegionEditor.restore(edit.get());
+                if (edit.get().changed() > RegionEditor.MAX_VOLUME) {
+                    if (done == 0) {
+                        startBatchRestore(sender, player.getName(), edit.get(), true);
+                        return true;
+                    }
+                    History.pushUndo(player.getName(), edit.get());
+                    break;
+                }
+                Edit inverse;
+                try {
+                    inverse = RegionEditor.restore(edit.get());
+                } catch (RuntimeException e) {
+                    sendInternalError(sender, e);
+                    return true;
+                }
                 History.pushRedo(player.getName(), inverse);
                 changed += inverse.changed();
                 done++;
@@ -481,6 +576,10 @@ public final class Commands {
                     return true;
                 }
             }
+            if (BatchJobs.isRunning(player.getName())) {
+                sendError(sender, BUSY);
+                return true;
+            }
             int done = 0;
             long changed = 0;
             for (int i = 0; i < times; i++) {
@@ -488,7 +587,21 @@ public final class Commands {
                 if (edit.isEmpty()) {
                     break;
                 }
-                Edit inverse = RegionEditor.restore(edit.get());
+                if (edit.get().changed() > RegionEditor.MAX_VOLUME) {
+                    if (done == 0) {
+                        startBatchRestore(sender, player.getName(), edit.get(), false);
+                        return true;
+                    }
+                    History.pushRedo(player.getName(), edit.get());
+                    break;
+                }
+                Edit inverse;
+                try {
+                    inverse = RegionEditor.restore(edit.get());
+                } catch (RuntimeException e) {
+                    sendInternalError(sender, e);
+                    return true;
+                }
                 History.pushUndo(player.getName(), inverse);
                 changed += inverse.changed();
                 done++;
@@ -1467,7 +1580,12 @@ public final class Commands {
             if (region.isEmpty()) {
                 return true;
             }
-            runEdit(sender, player, region.get(), () -> RegionEditor.faces(region.get(), template),
+            Region target = region.get();
+            if (batchIfLarge(sender, player, target, () -> BatchJob.faces(target, template),
+                    "bloques en las caras")) {
+                return true;
+            }
+            runEdit(sender, player, target, () -> RegionEditor.faces(target, template),
                     "bloques en las caras");
             return true;
         }
@@ -2172,6 +2290,10 @@ public final class Commands {
     /** Ejecuta una operación que no depende de la selección y la guarda en el historial. */
     private static void applyEdit(CommandSender sender, Player player, java.util.function.Supplier<Edit> op,
             String summary) {
+        if (BatchJobs.isRunning(player.getName())) {
+            sendError(sender, BUSY);
+            return;
+        }
         try {
             Edit edit = op.get();
             History.push(player.getName(), edit);
@@ -2342,6 +2464,7 @@ public final class Commands {
             sender.sendMessage("  //pyramid <bloque> [tamaño] - pirámide centrada en ti (tamaño 5 por defecto)");
             sender.sendMessage("  //thaw [radio] - derretir hielo y quitar nieve alrededor de ti (radio 10 por defecto)");
             sender.sendMessage("  //clearhistory - borrar el historial de //undo y //redo");
+            sender.sendMessage("  //cancel - cancelar la operación por lotes en curso");
             sender.sendMessage("  //hsphere <bloque> [radio] - esfera hueca centrada en ti (radio 3 por defecto)");
             sender.sendMessage("  //hcyl <bloque> [radio] - cilindro hueco centrado en ti (radio 3 por defecto)");
             sender.sendMessage("  //cone <bloque> [radio] [altura] - cono con la base a tus pies (5 y 10 por defecto)");
