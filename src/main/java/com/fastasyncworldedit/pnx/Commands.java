@@ -62,7 +62,7 @@ public final class Commands {
                         "bloques de anillo", (level, x, y, z, r, block) -> RegionEditor.ring(level, x, y, z, r, 1, block)),
                 new PlayerShapeCommand("hpyramid", "Pirámide hueca centrada en tu posición", 5, 30,
                         "bloques de pirámide hueca", RegionEditor::hollowPyramid),
-                new EraseCommand(), new LayerCommand(true), new LayerCommand(false),
+                new EraseCommand(), new LayerCommand(true), new LayerCommand(false), new ItemIdCommand(),
                 new ScatterCommand(), new InfoCommand(),
                 new FaweHelpCommand()
         };
@@ -2127,6 +2127,34 @@ public final class Commands {
         }
     }
 
+    /** //itemid: muestra el id del item que tienes en la mano (y su metadato y nombre, si los tiene). */
+    public static final class ItemIdCommand extends Command {
+        public ItemIdCommand() {
+            super("/itemid", "Muestra el id del item que tienes en la mano", "//itemid");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            Item hand = player.getInventory().getItemInMainHand();
+            if (hand == null || hand.isNull()) {
+                sendError(sender, "No tienes ningún item en la mano.");
+                return true;
+            }
+            sender.sendMessage(OK + "Id: " + hand.getId());
+            if (hand.getDamage() != 0) {
+                sender.sendMessage(OK + "Metadato (daño): " + hand.getDamage());
+            }
+            if (hand.hasCustomName()) {
+                sender.sendMessage(OK + "Nombre personalizado: " + hand.getCustomName());
+            }
+            return true;
+        }
+    }
+
     /** Ejecuta una operación que no depende de la selección y la guarda en el historial. */
     private static void applyEdit(CommandSender sender, Player player, java.util.function.Supplier<Edit> op,
             String summary) {
@@ -2283,6 +2311,7 @@ public final class Commands {
             sender.sendMessage("  //bottom <bloque> - llena la capa inferior de la selección");
             sender.sendMessage("  //scatter <bloque> <porcentaje> [radio] - esparce bloques al azar en el aire (radio 5 por defecto)");
             sender.sendMessage("  //info - muestra tu posición y el bloque bajo tus pies");
+            sender.sendMessage("  //itemid - muestra el id del item que tienes en la mano");
             sender.sendMessage("  //fawehelp - muestra esta lista");
             sender.sendMessage("  //move <cantidad> <n|s|e|w|u|d> - mover la selección");
             sender.sendMessage("  //stack <cantidad> <n|s|e|w|u|d> - repetir la selección");
