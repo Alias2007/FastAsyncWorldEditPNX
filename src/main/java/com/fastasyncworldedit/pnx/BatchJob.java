@@ -404,11 +404,10 @@ public final class BatchJob {
 
         @Override
         public Target next() {
-            Block[] blocks = clip.blocks();
             while (index < total) {
                 int i = (int) index;
                 index++;
-                Block block = blocks[i];
+                Block block = clip.blockAt(i);
                 if (block == null) {
                     continue;
                 }

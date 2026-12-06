@@ -544,7 +544,6 @@ public final class RegionEditor {
         checkVolume(region);
         Level level = region.level();
         Clipboard.Clip snapshot = Clipboard.copy(region, region.minX(), region.minY(), region.minZ());
-        Block[] src = snapshot.blocks();
         int sx = snapshot.sizeX();
         int sy = snapshot.sizeY();
         int sz = snapshot.sizeZ();
@@ -555,7 +554,7 @@ public final class RegionEditor {
                     int fx = axis == 'x' ? sx - 1 - x : x;
                     int fy = axis == 'y' ? sy - 1 - y : y;
                     int fz = axis == 'z' ? sz - 1 - z : z;
-                    Block b = src[(fx * sy + fy) * sz + fz];
+                    Block b = snapshot.blockAt((fx * sy + fy) * sz + fz);
                     if (b == null) {
                         continue;
                     }

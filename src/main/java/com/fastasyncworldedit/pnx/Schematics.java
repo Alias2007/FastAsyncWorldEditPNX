@@ -93,7 +93,7 @@ public final class Schematics {
         for (int y = 0; y < clip.sizeY(); y++) {
             for (int z = 0; z < clip.sizeZ(); z++) {
                 for (int x = 0; x < clip.sizeX(); x++) {
-                    Block block = clip.blocks()[(x * clip.sizeY() + y) * clip.sizeZ() + z];
+                    Block block = clip.blockAt((x * clip.sizeY() + y) * clip.sizeZ() + z);
                     int legacyId = block == null ? 0 : toLegacyId(block.getId());
                     int legacyData = block == null ? 0 : toLegacyData(block.getId());
                     if (block != null && legacyId < 0) {
@@ -180,27 +180,32 @@ public final class Schematics {
         int offY = optionalNumber(root.get("WEOffsetY"), 0);
         int offZ = optionalNumber(root.get("WEOffsetZ"), 0);
 
-        Block[] blocks = new Block[(int) volume];
+        // Primera pasada: cuántas combinaciones id+metadato distintas hay, para que el índice tenga el ancho justo.
+        int total = (int) volume;
+        boolean[] seen = new boolean[1 << 16];
+        int distinct = 0;
+        for (int i = 0; i < total; i++) {
+            int key = legacyKey(source, addBlocks, blockData, i);
+            if (!seen[key]) {
+                seen[key] = true;
+                distinct++;
+            }
+        }
+        Clipboard.Cells cells = Clipboard.Cells.of(total, distinct + 1);
+        List<Block> palette = new ArrayList<>();
+        palette.add(null);
+        int[] slotByKey = new int[1 << 16];
+        boolean[] unresolved = new boolean[1 << 16];
         List<String> unknown = new ArrayList<>();
         long repaired = 0;
         int index = 0;
-        Block[] resolvedByKey = new Block[1 << 16];
-        boolean[] looked = new boolean[1 << 16];
-        boolean[] unresolved = new boolean[1 << 16];
         for (int y = 0; y < sy; y++) {
             for (int z = 0; z < sz; z++) {
                 for (int x = 0; x < sx; x++) {
-                    int id = source[index] & 0xff;
-                    if (addBlocks != null && (index >> 1) < addBlocks.length) {
-                        int packed = addBlocks[index >> 1] & 0xff;
-                        int high = (index & 1) == 0 ? packed & 0x0f : (packed >>> 4) & 0x0f;
-                        id |= high << 8;
-                    }
-                    int metadata = index < blockData.length ? blockData[index] & 0x0f : 0;
-                    // id (12 bits) + metadato (4 bits) = clave de 16 bits: cada combinación se resuelve una sola vez.
-                    int key = (id << 4) | metadata;
-                    if (!looked[key]) {
-                        looked[key] = true;
+                    int key = legacyKey(source, addBlocks, blockData, index);
+                    if (slotByKey[key] == 0) {
+                        int id = key >> 4;
+                        int metadata = key & 0x0f;
                         String modernId = legacyToModern(id, metadata);
                         Block resolved = modernId == null ? null : RegionEditor.resolve(modernId);
                         if (resolved == null) {
@@ -211,18 +216,32 @@ public final class Schematics {
                             resolved = fallback;
                             unresolved[key] = true;
                         }
-                        resolvedByKey[key] = resolved;
+                        palette.add(resolved);
+                        slotByKey[key] = palette.size() - 1;
                     }
                     if (unresolved[key]) {
                         repaired++;
                     }
-                    blocks[(x * sy + y) * sz + z] = resolvedByKey[key];
+                    cells.set((x * sy + y) * sz + z, slotByKey[key]);
                     index++;
                 }
             }
         }
-        return new LoadResult(new Clipboard.Clip(sx, sy, sz, offX, offY, offZ, blocks),
+        return new LoadResult(new Clipboard.Clip(sx, sy, sz, offX, offY, offZ,
+                palette.toArray(new Block[0]), cells),
                 repaired, List.copyOf(unknown), "MCEdit .schematic");
+    }
+
+    /** Clave de 16 bits (id de 12 bits + metadato de 4) de la celda con índice lineal {@code index}. */
+    private static int legacyKey(byte[] source, byte[] addBlocks, byte[] blockData, int index) {
+        int id = source[index] & 0xff;
+        if (addBlocks != null && (index >> 1) < addBlocks.length) {
+            int packed = addBlocks[index >> 1] & 0xff;
+            int high = (index & 1) == 0 ? packed & 0x0f : (packed >>> 4) & 0x0f;
+            id |= high << 8;
+        }
+        int metadata = index < blockData.length ? blockData[index] & 0x0f : 0;
+        return (id << 4) | metadata;
     }
 
     private static LoadResult loadSponge(Map<String, Object> root, Map<String, Object> palette,
@@ -253,12 +272,15 @@ public final class Schematics {
         }
 
         int[] offset = readOffset(root);
-        Block[] blocks = new Block[(int) volume];
+        // Cada entrada de la paleta del archivo se resuelve una sola vez. En el portapapeles el índice 0 es vacío,
+        // así que la entrada del archivo i se guarda como slotByPaletteIndex[i].
+        Clipboard.Cells cells = Clipboard.Cells.of((int) volume, ids.length + 1);
+        List<Block> clipPalette = new ArrayList<>();
+        clipPalette.add(null);
         List<String> unknown = new ArrayList<>();
         long repaired = 0;
         int[] cursor = {0};
-        Block[] paletteBlocks = new Block[ids.length];
-        boolean[] looked = new boolean[ids.length];
+        int[] slotByPaletteIndex = new int[ids.length];
         boolean[] unresolved = new boolean[ids.length];
 
         // Sponge almacena los bloques con X rápido, luego Z y finalmente Y.
@@ -269,9 +291,7 @@ public final class Schematics {
                     if (paletteIndex < 0 || paletteIndex >= ids.length || ids[paletteIndex] == null) {
                         throw new IOException("BlockData contiene un índice de paleta inválido: " + paletteIndex);
                     }
-                    // Cada entrada de la paleta se resuelve una sola vez y todas sus celdas comparten esa instancia.
-                    if (!looked[paletteIndex]) {
-                        looked[paletteIndex] = true;
+                    if (slotByPaletteIndex[paletteIndex] == 0) {
                         String id = ids[paletteIndex];
                         Block resolved = RegionEditor.resolve(id);
                         if (resolved == null) {
@@ -281,20 +301,21 @@ public final class Schematics {
                             resolved = fallback;
                             unresolved[paletteIndex] = true;
                         }
-                        paletteBlocks[paletteIndex] = resolved;
+                        clipPalette.add(resolved);
+                        slotByPaletteIndex[paletteIndex] = clipPalette.size() - 1;
                     }
                     if (unresolved[paletteIndex]) {
                         repaired++;
                     }
-                    blocks[(x * sy + y) * sz + z] = paletteBlocks[paletteIndex];
+                    cells.set((x * sy + y) * sz + z, slotByPaletteIndex[paletteIndex]);
                 }
             }
         }
         if (cursor[0] != encoded.length) {
             throw new IOException("BlockData tiene bytes sobrantes o datos mal formados");
         }
-        return new LoadResult(new Clipboard.Clip(sx, sy, sz, offset[0], offset[1], offset[2], blocks),
-                repaired, List.copyOf(unknown), "Sponge .schem");
+        return new LoadResult(new Clipboard.Clip(sx, sy, sz, offset[0], offset[1], offset[2],
+                clipPalette.toArray(new Block[0]), cells), repaired, List.copyOf(unknown), "Sponge .schem");
     }
 
     private static int readVarInt(byte[] data, int[] cursor) throws IOException {

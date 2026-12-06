@@ -4,7 +4,10 @@ import com.fastasyncworldedit.pnx.Selections.Region;
 import org.powernukkitx.block.Block;
 import org.powernukkitx.level.Level;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -21,36 +24,132 @@ public final class Clipboard {
     }
 
     /**
+     * Índices de la paleta por celda. El índice 0 de la paleta es una celda vacía. El ancho se elige según el
+     * tamaño de la paleta: 1 byte hasta 256 entradas, 2 bytes hasta 65 536, y 4 bytes a partir de ahí.
+     * Así un esquema de cientos de millones de celdas gasta 1 o 2 bytes por celda, no una referencia.
+     */
+    public static final class Cells {
+        private final byte[] bytes;
+        private final short[] shorts;
+        private final int[] ints;
+
+        private Cells(byte[] bytes, short[] shorts, int[] ints) {
+            this.bytes = bytes;
+            this.shorts = shorts;
+            this.ints = ints;
+        }
+
+        static Cells of(int count, int paletteSize) {
+            if (paletteSize <= 256) {
+                return new Cells(new byte[count], null, null);
+            }
+            if (paletteSize <= 65536) {
+                return new Cells(null, new short[count], null);
+            }
+            return new Cells(null, null, new int[count]);
+        }
+
+        int get(int i) {
+            if (bytes != null) {
+                return bytes[i] & 0xff;
+            }
+            if (shorts != null) {
+                return shorts[i] & 0xffff;
+            }
+            return ints[i];
+        }
+
+        void set(int i, int value) {
+            if (bytes != null) {
+                bytes[i] = (byte) value;
+            } else if (shorts != null) {
+                shorts[i] = (short) value;
+            } else {
+                ints[i] = value;
+            }
+        }
+    }
+
+    /**
      * @param sizeX,sizeY,sizeZ tamaño de la región
      * @param offX,offY,offZ    esquina mínima relativa a la posición del jugador al copiar
-     * @param blocks            bloques en orden x, y, z; index = (x * sizeY + y) * sizeZ + z
+     * @param palette           bloques distintos; la entrada 0 es null (celda vacía)
+     * @param cells             índice en la paleta de cada celda; index = (x * sizeY + y) * sizeZ + z
      */
-    public record Clip(int sizeX, int sizeY, int sizeZ, int offX, int offY, int offZ, Block[] blocks) {
+    public record Clip(int sizeX, int sizeY, int sizeZ, int offX, int offY, int offZ, Block[] palette, Cells cells) {
 
         public long volume() {
             return (long) sizeX * sizeY * sizeZ;
         }
+
+        /** Bloque de la celda con índice lineal (x * sizeY + y) * sizeZ + z, o null si está vacía. */
+        public Block blockAt(int index) {
+            return palette[cells.get(index)];
+        }
+
+        /**
+         * Crea un portapapeles desde un arreglo de bloques. Los bloques que son el mismo objeto comparten entrada
+         * en la paleta. Usa memoria temporal de un int por celda: para esquemas grandes usar los cargadores.
+         */
+        public static Clip of(int sizeX, int sizeY, int sizeZ, int offX, int offY, int offZ, Block[] blocks) {
+            Map<Block, Integer> ids = new IdentityHashMap<>();
+            List<Block> palette = new ArrayList<>();
+            palette.add(null);
+            int[] indices = new int[blocks.length];
+            for (int i = 0; i < blocks.length; i++) {
+                Block b = blocks[i];
+                if (b != null) {
+                    Integer id = ids.get(b);
+                    if (id == null) {
+                        id = palette.size();
+                        palette.add(b);
+                        ids.put(b, id);
+                    }
+                    indices[i] = id;
+                }
+            }
+            return Clipboard.build(sizeX, sizeY, sizeZ, offX, offY, offZ, palette, indices);
+        }
+    }
+
+    /** Arma un portapapeles desde una paleta (entrada 0 = null) y un índice de paleta por celda. */
+    static Clip build(int sx, int sy, int sz, int offX, int offY, int offZ, List<Block> palette, int[] indices) {
+        Cells cells = Cells.of(indices.length, palette.size());
+        for (int i = 0; i < indices.length; i++) {
+            cells.set(i, indices[i]);
+        }
+        return new Clip(sx, sy, sz, offX, offY, offZ, palette.toArray(new Block[0]), cells);
     }
 
     public static Clip copy(Region region, int playerX, int playerY, int playerZ) {
         int sx = region.maxX() - region.minX() + 1;
         int sy = region.maxY() - region.minY() + 1;
         int sz = region.maxZ() - region.minZ() + 1;
-        Block[] blocks = new Block[sx * sy * sz];
         Level level = region.level();
-        // Un solo objeto por tipo de bloque (runtime id): una región de millones de celdas usa pocos objetos.
-        Map<Integer, Block> byRuntimeId = new HashMap<>();
+        int[] indices = new int[sx * sy * sz];
+        // Un solo objeto por tipo de bloque (runtime id): la paleta tiene una entrada por tipo.
+        List<Block> palette = new ArrayList<>();
+        palette.add(null);
+        Map<Integer, Integer> byRuntimeId = new HashMap<>();
         for (int x = 0; x < sx; x++) {
             for (int y = 0; y < sy; y++) {
                 for (int z = 0; z < sz; z++) {
                     Block b = level.getBlock(region.minX() + x, region.minY() + y, region.minZ() + z);
-                    blocks[(x * sy + y) * sz + z] = b == null ? null
-                            : byRuntimeId.computeIfAbsent(b.getRuntimeId(), key -> b.clone());
+                    if (b == null) {
+                        continue;
+                    }
+                    Integer id = byRuntimeId.get(b.getRuntimeId());
+                    if (id == null) {
+                        id = palette.size();
+                        palette.add(b.clone());
+                        byRuntimeId.put(b.getRuntimeId(), id);
+                    }
+                    indices[(x * sy + y) * sz + z] = id;
                 }
             }
         }
-        return new Clip(sx, sy, sz,
-                region.minX() - playerX, region.minY() - playerY, region.minZ() - playerZ, blocks);
+        return build(sx, sy, sz, region.minX() - playerX, region.minY() - playerY, region.minZ() - playerZ,
+                palette, indices);
     }
 
     public static void set(String player, Clip clip) {
@@ -75,7 +174,7 @@ public final class Clipboard {
         for (int x = 0; x < clip.sizeX(); x++) {
             for (int y = 0; y < clip.sizeY(); y++) {
                 for (int z = 0; z < clip.sizeZ(); z++) {
-                    Block b = clip.blocks()[(x * clip.sizeY() + y) * clip.sizeZ() + z];
+                    Block b = clip.blockAt((x * clip.sizeY() + y) * clip.sizeZ() + z);
                     if (b == null) {
                         continue;
                     }
@@ -114,18 +213,18 @@ public final class Clipboard {
         int sx = c.sizeX();
         int sy = c.sizeY();
         int sz = c.sizeZ();
-        Block[] out = new Block[sx * sy * sz];
-        // El nuevo tamaño es (sz, sy, sx).
+        // El nuevo tamaño es (sz, sy, sx). La paleta se comparte: solo cambian las posiciones.
+        Cells out = Cells.of(sx * sy * sz, c.palette().length);
         for (int x = 0; x < sx; x++) {
             for (int y = 0; y < sy; y++) {
                 for (int z = 0; z < sz; z++) {
                     int nx = sz - 1 - z;
                     int nz = x;
-                    out[(nx * sy + y) * sx + nz] = c.blocks()[(x * sy + y) * sz + z];
+                    out.set((nx * sy + y) * sx + nz, c.cells().get((x * sy + y) * sz + z));
                 }
             }
         }
-        return new Clip(sz, sy, sx, c.offX(), c.offY(), c.offZ(), out);
+        return new Clip(sz, sy, sx, c.offX(), c.offY(), c.offZ(), c.palette(), out);
     }
 
     /**
@@ -134,23 +233,23 @@ public final class Clipboard {
      * @throws IllegalArgumentException si el eje no es x, y o z
      */
     public static Clip flip(Clip clip, char axis) {
+        if (axis != 'x' && axis != 'y' && axis != 'z') {
+            throw new IllegalArgumentException("El eje debe ser x, y o z.");
+        }
         int sx = clip.sizeX();
         int sy = clip.sizeY();
         int sz = clip.sizeZ();
-        Block[] out = new Block[sx * sy * sz];
+        Cells out = Cells.of(sx * sy * sz, clip.palette().length);
         for (int x = 0; x < sx; x++) {
             for (int y = 0; y < sy; y++) {
                 for (int z = 0; z < sz; z++) {
                     int nx = axis == 'x' ? sx - 1 - x : x;
                     int ny = axis == 'y' ? sy - 1 - y : y;
                     int nz = axis == 'z' ? sz - 1 - z : z;
-                    out[(nx * sy + ny) * sz + nz] = clip.blocks()[(x * sy + y) * sz + z];
+                    out.set((nx * sy + ny) * sz + nz, clip.cells().get((x * sy + y) * sz + z));
                 }
             }
         }
-        if (axis != 'x' && axis != 'y' && axis != 'z') {
-            throw new IllegalArgumentException("El eje debe ser x, y o z.");
-        }
-        return new Clip(sx, sy, sz, clip.offX(), clip.offY(), clip.offZ(), out);
+        return new Clip(sx, sy, sz, clip.offX(), clip.offY(), clip.offZ(), clip.palette(), out);
     }
 }
