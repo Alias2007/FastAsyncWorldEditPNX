@@ -73,7 +73,7 @@ Plugin inicial de edición de mundo para PowerNukkitX (rama master, API `3.0.6`)
 | `//fawehelp` | Lista los comandos |
 
 Los ids de bloque deben existir en el registro de PNX; si no, el comando se rechaza sin tocar el mundo.
-Cada operación tiene un máximo de 1 000 000 de bloques, salvo //set, //replace, //walls, //faces, //undo y //redo: esas se hacen por lotes, repartidas entre ticks, con progreso y hasta 100 000 000 000 de bloques. Puedes detener un lote con //cancel.
+Cada operación tiene un máximo de 1 000 000 de bloques, salvo //set, //replace, //walls, //faces, //undo y //redo: esas se hacen por lotes, repartidas entre ticks, con progreso y hasta 10 000 000 000 000 de bloques (10 billones). Puedes detener un lote con //cancel.
 Los comandos se escriben con dos barras, como en WorldEdit (`//set`, `//pos1`).
 
 ## Compilar

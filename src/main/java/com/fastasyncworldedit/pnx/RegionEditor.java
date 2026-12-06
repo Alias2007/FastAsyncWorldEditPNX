@@ -22,7 +22,7 @@ public final class RegionEditor {
      * Límite de bloques para las operaciones por lotes (//set, //replace, //walls, //faces, //undo, //redo).
      * Se reparten entre ticks y se pueden cancelar con //cancel.
      */
-    public static final long BATCH_MAX_VOLUME = 100_000_000_000L;
+    public static final long BATCH_MAX_VOLUME = 10_000_000_000_000L;
 
     /** Bloque que usa //fixblock si no indicas uno. */
     public static final String DEFAULT_FIX_BLOCK = "minecraft:cobblestone";
