@@ -82,6 +82,38 @@ public final class BatchJob {
                 || z == region.minZ() || z == region.maxZ()) ? template : null);
     }
 
+    /**
+     * Repara bloques con id no válido o bugueados. Con {@code treeOnly}, solo los que están pegados a
+     * un tronco, madera u hoja conocidos: PNX no conserva el id original de un bloque roto, así que el
+     * árbol se reconoce por sus vecinos.
+     */
+    public static BatchJob fixBroken(Region region, Block replacement, boolean treeOnly) {
+        return box(region, (level, x, y, z) -> {
+            if (!RegionEditor.isBroken(read(level, x, y, z))) {
+                return null;
+            }
+            if (treeOnly && !touchesTree(level, x, y, z)) {
+                return null;
+            }
+            return replacement;
+        });
+    }
+
+    /** true si alguna cara del bloque es un tronco, madera u hoja conocidos. */
+    static boolean touchesTree(Level level, int x, int y, int z) {
+        return isTree(read(level, x + 1, y, z)) || isTree(read(level, x - 1, y, z))
+                || isTree(read(level, x, y + 1, z)) || isTree(read(level, x, y - 1, z))
+                || isTree(read(level, x, y, z + 1)) || isTree(read(level, x, y, z - 1));
+    }
+
+    static boolean isTree(Block block) {
+        if (block == null || RegionEditor.isBroken(block)) {
+            return false;
+        }
+        String id = block.getId();
+        return id.contains("_log") || id.contains("_wood") || id.contains("_leaves");
+    }
+
     /** Restaura el contenido anterior de una operación (deshacer o rehacer). */
     public static BatchJob restore(RegionEditor.Edit edit) {
         return new BatchJob(edit.level(), new LogSource(edit.changes()));
@@ -103,8 +135,16 @@ public final class BatchJob {
         long deadline = System.nanoTime() + TICK_BUDGET_NANOS;
         try {
             for (long i = 1; ; i++) {
-                if ((i & 1023) == 0 && System.nanoTime() > deadline) {
-                    return false;
+                if ((i & 1023) == 0) {
+                    if (log.diskBytes() > History.MAX_DISK_BYTES) {
+                        error = new IllegalStateException("el deshacer ocuparía más de "
+                                + (History.MAX_DISK_BYTES >> 30) + " GB; la operación se detuvo aquí");
+                        finish();
+                        return true;
+                    }
+                    if (System.nanoTime() > deadline) {
+                        return false;
+                    }
                 }
                 Target target = source.next();
                 if (target == null) {
@@ -158,8 +198,8 @@ public final class BatchJob {
         return total;
     }
 
-    public int changed() {
-        return log.size();
+    public long changed() {
+        return log.count();
     }
 
     private void finish() {
@@ -263,7 +303,7 @@ public final class BatchJob {
 
         @Override
         public long total() {
-            return log.size();
+            return log.count();
         }
 
         @Override

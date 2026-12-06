@@ -12,7 +12,7 @@ Plugin inicial de edición de mundo para PowerNukkitX (rama master, API `3.0.6`)
 | `//replace [de] <a>` | Reemplaza bloques en la selección. **De** (opcional, por defecto `*`): un bloque, una lista separada por comas (`stone,dirt`), `*` (cualquier bloque que no sea aire) o cualquiera de ellos con `!` delante para invertirlo (`!air`, `!*`). **A**: un bloque o un patrón con porcentajes (`50%dirt,50%grass`); los bloques sin % se reparten el resto, y si no suman 100 se normalizan |
 | `//walls <bloque>` | Construye las paredes laterales de la selección |
 | `//count <bloque>` | Cuenta los bloques de un tipo en la selección |
-| `//fixblock [bloque]` | Reemplaza los bloques con id no registrado o que se leen como `BlockUnknown` (por defecto `minecraft:stone`) |
+| `//fixblock [-a] [bloque]` | Repara los bloques rotos (id no registrado o leídos como `BlockUnknown`). Por defecto solo los que están pegados a troncos, madera u hojas; con `-a`, todos. Reemplaza por `minecraft:cobblestone` si no indicas otro bloque |
 | `//copy`, `//cut`, `//paste` | Portapapeles por jugador, pegado en tu posición actual |
 | `//rotate <90\|180\|270>` | Gira el portapapeles alrededor del eje vertical |
 | `//flipclip <x\|y\|z>` | Voltea el portapapeles a lo largo de un eje |
@@ -73,7 +73,7 @@ Plugin inicial de edición de mundo para PowerNukkitX (rama master, API `3.0.6`)
 | `//fawehelp` | Lista los comandos |
 
 Los ids de bloque deben existir en el registro de PNX; si no, el comando se rechaza sin tocar el mundo.
-Cada operación tiene un máximo de 1 000 000 de bloques, salvo //set, //replace, //walls, //faces, //undo y //redo: esas se hacen por lotes, repartidas entre ticks, con progreso y hasta 1 000 000 000 de bloques. Puedes detener un lote con //cancel.
+Cada operación tiene un máximo de 1 000 000 de bloques, salvo //set, //replace, //walls, //faces, //undo y //redo: esas se hacen por lotes, repartidas entre ticks, con progreso y hasta 100 000 000 000 de bloques. Puedes detener un lote con //cancel.
 Los comandos se escriben con dos barras, como en WorldEdit (`//set`, `//pos1`).
 
 ## Compilar
@@ -99,7 +99,7 @@ La versión de API del servidor objetivo sigue siendo 3.0.6; esta coordenada es 
 - Formas de la brocha: esfera (radio r), cilindro vertical (radio r, altura 2r+1) y cubo (lado 2r+1). Son las de WorldEdit solo en nombre: las formas no son idénticas.
 - Los esquemas se guardan como `.schematic` NBT clásico MCEdit/WorldEdit y se pueden cargar desde `.schematic` o Sponge `.schem` v2/v3. El guardado clásico dispone de una tabla de equivalencias de bloques antiguos; los bloques modernos sin equivalente se sustituyen por piedra y se informa el total. El portapapeles actual conserva el tipo de bloque, pero no restaura estados completos (orientación, conexiones y variantes), inventarios de cofres, textos de carteles, block entities ni entidades.
 - Las operaciones normales se ejecutan de golpe en el hilo principal y pueden causar lag. Las de lotes se reparten entre ticks con un presupuesto de 20 ms por tick. Los esquemas, //copy, //paste, //move, //stack, //flip y las formas siguen limitados a 1 000 000 de bloques por operación.
-- El historial de `//undo` guarda los bloques originales. Las operaciones normales van en memoria y se limitan a 20 operaciones y 2 millones de bloques por pila. Las grandes (lotes) pasan a un archivo temporal, con un máximo de 4 GB por pila; la operación más reciente siempre se conserva. Al salir del servidor se borran la selección, el portapapeles, el historial y la simetría del jugador.
-- `//fixblock` no puede mostrar el id original de un bloque no válido, porque PNX lo convierte en `BlockUnknown`
+- El historial de `//undo` guarda los bloques originales. Las operaciones normales van en memoria y se limitan a 20 operaciones y 2 millones de bloques por pila. Las grandes (lotes) pasan a un archivo temporal, con un máximo de 4 GB por pila; la operación más reciente siempre se conserva. Una operación por lotes se detiene al llegar a 4 GB de deshacer (unos 268 millones de bloques con el registro actual). Para llegar a más hay que subir `History.MAX_DISK_BYTES` y tener el disco libre. Al salir del servidor se borran la selección, el portapapeles, el historial y la simetría del jugador.
+- `//fixblock` no puede mostrar el id original de un bloque roto, porque PNX lo convierte en `BlockUnknown`. Por eso reconoce un árbol por sus vecinos: un bloque roto cuenta como parte de un árbol si tiene un tronco, madera o hoja conocidos en alguna cara. Un árbol totalmente roto no se reconoce
   al cargarlo; solo informa cuántos reemplazó.
 - No probado contra un servidor real. El código compila contra stubs de las clases de PNX que usa (firmas comprobadas en el código fuente de PNX master), pero no se ha compilado contra el jar real ni ejecutado en un servidor.

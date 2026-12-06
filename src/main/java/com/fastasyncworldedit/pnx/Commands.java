@@ -387,8 +387,8 @@ public final class Commands {
 
     public static final class FixBlockCommand extends Command {
         public FixBlockCommand() {
-            super("/fixblock", "Reemplaza bloques con id no válido o bugueados en la selección",
-                    "//fixblock [bloque]");
+            super("/fixblock", "Repara bloques rotos: por defecto solo troncos y hojas; con -a, todos",
+                    "//fixblock [-a] [bloque]");
         }
 
         @Override
@@ -397,7 +397,9 @@ public final class Commands {
             if (player == null) {
                 return true;
             }
-            String input = args.length > 0 ? args[0] : RegionEditor.DEFAULT_FIX_BLOCK;
+            final boolean treeOnly = !(args.length > 0 && args[0].equals("-a"));
+            int skip = treeOnly ? 0 : 1;
+            String input = args.length > skip ? args[skip] : RegionEditor.DEFAULT_FIX_BLOCK;
             Block replacement = RegionEditor.resolve(input);
             if (replacement == null) {
                 sendError(sender, "El bloque de reemplazo no existe en PNX: " + input);
@@ -407,8 +409,14 @@ public final class Commands {
             if (region.isEmpty()) {
                 return true;
             }
-            runEdit(sender, player, region.get(), () -> RegionEditor.fixBroken(region.get(), replacement),
-                    "bloques con id no válido reparados por " + input);
+            Region target = region.get();
+            String what = treeOnly ? "troncos y hojas rotos reparados por " : "bloques rotos reparados por ";
+            if (batchIfLarge(sender, player, target, () -> BatchJob.fixBroken(target, replacement, treeOnly),
+                    what + input)) {
+                return true;
+            }
+            runEdit(sender, player, target, () -> RegionEditor.fixBroken(target, replacement, treeOnly),
+                    what + input);
             return true;
         }
     }
@@ -2450,7 +2458,7 @@ public final class Commands {
             sender.sendMessage("  //replace [de] <a> - reemplazar bloques (de: bloque, lista, *, !bloque; a: bloque o 50%bloque,50%otro)");
             sender.sendMessage("  //walls <bloque> - paredes laterales");
             sender.sendMessage("  //count <bloque> - contar bloques");
-            sender.sendMessage("  //fixblock [bloque] - reparar bloques con id no válido");
+            sender.sendMessage("  //fixblock [-a] [bloque] - reparar bloques rotos (troncos y hojas; -a todos)");
             sender.sendMessage("  //copy, //cut, //paste - portapapeles");
             sender.sendMessage("  //undo [n] - deshacer la última operación (o las n últimas)");
             sender.sendMessage("  //redo [n] - rehacer la última operación deshecha (o las n últimas)");

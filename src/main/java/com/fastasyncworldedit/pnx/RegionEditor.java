@@ -22,10 +22,10 @@ public final class RegionEditor {
      * Límite de bloques para las operaciones por lotes (//set, //replace, //walls, //faces, //undo, //redo).
      * Se reparten entre ticks y se pueden cancelar con //cancel.
      */
-    public static final long BATCH_MAX_VOLUME = 1_000_000_000L;
+    public static final long BATCH_MAX_VOLUME = 100_000_000_000L;
 
     /** Bloque que usa //fixblock si no indicas uno. */
-    public static final String DEFAULT_FIX_BLOCK = "minecraft:stone";
+    public static final String DEFAULT_FIX_BLOCK = "minecraft:cobblestone";
 
     public static final String AIR = "minecraft:air";
 
@@ -38,8 +38,8 @@ public final class RegionEditor {
 
     /** Resultado de una operación: nivel, volumen revisado y cambios hechos. */
     public record Edit(Level level, long scanned, ChangeLog changes) {
-        public int changed() {
-            return changes.size();
+        public long changed() {
+            return changes.count();
         }
     }
 
@@ -80,20 +80,9 @@ public final class RegionEditor {
      * Reemplaza los bloques cuyo id no está registrado en PNX, o que se leen como BlockUnknown
      * o lanzan excepción al leerlos.
      */
-    public static Edit fixBroken(Region region, Block replacement) {
+    public static Edit fixBroken(Region region, Block replacement, boolean treeOnly) {
         checkVolume(region);
-        Level level = region.level();
-        ChangeLog log = new ChangeLog();
-        for (int x = region.minX(); x <= region.maxX(); x++) {
-            for (int y = region.minY(); y <= region.maxY(); y++) {
-                for (int z = region.minZ(); z <= region.maxZ(); z++) {
-                    if (isBroken(read(level, x, y, z))) {
-                        place(level, log, x, y, z, replacement);
-                    }
-                }
-            }
-        }
-        return new Edit(level, region.volume(), log);
+        return runSync(BatchJob.fixBroken(region, replacement, treeOnly));
     }
 
     /** Reemplaza las celdas que cumplen la máscara por un bloque elegido del patrón. */
@@ -718,7 +707,11 @@ public final class RegionEditor {
      * (con lo que había antes de restaurar), para poder rehacerla.
      */
     public static Edit restore(Edit edit) {
-        BatchJob job = BatchJob.restore(edit);
+        return runSync(BatchJob.restore(edit));
+    }
+
+    /** Ejecuta un trabajo por lotes hasta el final, en el hilo actual. Solo para operaciones pequeñas. */
+    static Edit runSync(BatchJob job) {
         while (!job.step()) {
             // Cada paso respeta el presupuesto de tiempo; aquí se espera a que termine.
         }
@@ -794,7 +787,7 @@ public final class RegionEditor {
         }
     }
 
-    private static boolean isBroken(Block block) {
+    static boolean isBroken(Block block) {
         if (block == null || block instanceof BlockUnknown) {
             return true;
         }

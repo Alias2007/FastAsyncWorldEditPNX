@@ -42,7 +42,7 @@ public final class ChangeLog implements Iterable<RegionEditor.Change> {
     private int lastIndex = -1;
     private Path file;
     private DataOutputStream writer;
-    private int diskCount;
+    private long diskCount;
     private boolean sealed;
 
     /** Registro normal: puede tener posiciones repetidas y siempre vive en memoria. */
@@ -89,8 +89,13 @@ public final class ChangeLog implements Iterable<RegionEditor.Change> {
     }
 
     /** Número total de cambios, estén en memoria o en disco. */
-    public int size() {
+    public long count() {
         return memory.size() + diskCount;
+    }
+
+    /** Como {@link #count()}, limitado a Integer.MAX_VALUE. */
+    public int size() {
+        return (int) Math.min(count(), Integer.MAX_VALUE);
     }
 
     /** Cambios que ocupan memoria. */
@@ -236,7 +241,7 @@ public final class ChangeLog implements Iterable<RegionEditor.Change> {
     /** Lee los cambios del archivo temporal en orden. Cierra el archivo al llegar al final o con close(). */
     private final class DiskIterator implements Iterator<RegionEditor.Change>, AutoCloseable {
         private DataInputStream in;
-        private int read;
+        private long read;
 
         DiskIterator() {
             try {
