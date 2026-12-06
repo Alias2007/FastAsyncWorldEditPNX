@@ -387,7 +387,7 @@ public final class Commands {
 
     public static final class FixBlockCommand extends Command {
         public FixBlockCommand() {
-            super("/fixblock", "Repara todos los bloques rotos de la selección (-t: solo árboles)",
+            super("/fixblock", "Repara los bloques rotos de la selección: id original, vecinos o cobblestone (-t: solo árboles)",
                     "//fixblock [-t] [bloque]");
         }
 
@@ -2475,7 +2475,7 @@ public final class Commands {
             sender.sendMessage("  //replace [de] <a> - reemplazar bloques (de: bloque, lista, *, !bloque; a: bloque o 50%bloque,50%otro)");
             sender.sendMessage("  //walls <bloque> - paredes laterales");
             sender.sendMessage("  //count <bloque> - contar bloques");
-            sender.sendMessage("  //fixblock [-t] [bloque] - reparar todos los bloques rotos (-t: solo árboles)");
+            sender.sendMessage("  //fixblock [-t] [bloque] - reparar bloques rotos: id original, vecinos o cobblestone (-t: solo árboles)");
             sender.sendMessage("  //copy, //cut, //paste - portapapeles");
             sender.sendMessage("  //undo [n] - deshacer la última operación (o las n últimas)");
             sender.sendMessage("  //redo [n] - rehacer la última operación deshecha (o las n últimas)");

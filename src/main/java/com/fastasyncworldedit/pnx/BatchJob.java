@@ -85,14 +85,17 @@ public final class BatchJob {
     /**
      * Repara bloques con id no válido o bugueados.
      *
-     * @param explicit bloque fijo que eligió el jugador, o null para usar el bloque más común entre los vecinos
-     * @param fallback bloque que se usa si no hay vecinos válidos y no se eligió uno
-     * @param treeOnly solo los bloques pegados a un tronco, madera u hoja conocidos. PNX no conserva el id
-     *                 original de un bloque roto, así que el árbol se reconoce por sus vecinos.
+     * Orden para cada bloque roto: bloque elegido por el jugador, id original guardado por PNX, bloque más común
+     * entre los vecinos y, por último, {@code fallback}.
+     *
+     * @param explicit bloque fijo que eligió el jugador, o null para no forzar ninguno
+     * @param fallback bloque que se usa si no hay original ni vecinos válidos y no se eligió uno
+     * @param treeOnly solo los bloques pegados a un tronco, madera u hoja conocidos (se reconocen por sus vecinos)
      */
     public static BatchJob fixBroken(Region region, Block explicit, Block fallback, boolean treeOnly) {
         return box(region, (level, x, y, z) -> {
-            if (!RegionEditor.isBroken(read(level, x, y, z))) {
+            Block broken = read(level, x, y, z);
+            if (!RegionEditor.isBroken(broken)) {
                 return null;
             }
             if (treeOnly && !touchesTree(level, x, y, z)) {
@@ -101,9 +104,41 @@ public final class BatchJob {
             if (explicit != null) {
                 return explicit;
             }
+            Block original = originalBlock(broken);
+            if (original != null) {
+                return original;
+            }
             Block neighbour = dominantNeighbour(level, x, y, z);
             return neighbour != null ? neighbour : fallback;
         });
+    }
+
+    /**
+     * Bloque original de un bloque roto. Cuando PNX no reconoce el estado de un bloque lo guarda como BlockUnknown,
+     * y el id original queda en la etiqueta del estado ("Block" → "name"). Solo se devuelve si ese id existe en el
+     * registro de PNX. Se usa el estado por defecto de ese bloque, porque PNX no ofrece buscar el estado exacto
+     * (orientación, variante) a partir de su hash.
+     *
+     * @return el bloque original, o null si el bloque no guarda un id registrado
+     */
+    static Block originalBlock(Block broken) {
+        if (broken == null) {
+            return null;
+        }
+        try {
+            var state = broken.getBlockState();
+            if (state == null) {
+                return null;
+            }
+            String name = state.getBlockStateTag().getCompound("Block").getString("name");
+            if (name == null || name.isEmpty()) {
+                return null;
+            }
+            String canonical = RegionEditor.canonicalId(name);
+            return canonical == null ? null : Block.get(canonical);
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     /** El bloque válido que más se repite entre las seis caras. Aire y bloques rotos no cuentan. */
