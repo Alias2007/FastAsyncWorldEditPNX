@@ -24,6 +24,12 @@ public final class RegionEditor {
      */
     public static final long BATCH_MAX_VOLUME = 10_000_000_000_000L;
 
+    /**
+     * Límite de bloques de un esquema cargado con //schem y de su pegada con //paste (por lotes).
+     * Cargar un esquema grande necesita mucha memoria RAM, porque el esquema entero se guarda en el portapapeles.
+     */
+    public static final long SCHEM_MAX_VOLUME = 500_000_000L;
+
     /** Bloque que usa //fixblock si no indicas uno. */
     public static final String DEFAULT_FIX_BLOCK = "minecraft:cobblestone";
 

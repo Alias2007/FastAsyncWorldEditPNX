@@ -374,6 +374,64 @@ public final class BatchJob {
         }
     }
 
+    /**
+     * Pega un portapapeles por lotes, con la esquina mínima en (px+offX, py+offY, pz+offZ).
+     * Las celdas vacías (null) no se tocan.
+     */
+    public static BatchJob paste(Clipboard.Clip clip, Level level, int px, int py, int pz) {
+        return new BatchJob(level, new ClipSource(clip, px + clip.offX(), py + clip.offY(), pz + clip.offZ()));
+    }
+
+    /**
+     * Recorre las celdas de un portapapeles. El índice lineal de Clip.blocks() es (x * sizeY + y) * sizeZ + z,
+     * así que se puede despejar x, y, z a partir del índice.
+     */
+    private static final class ClipSource implements Source {
+        private final Clipboard.Clip clip;
+        private final int baseX;
+        private final int baseY;
+        private final int baseZ;
+        private final long total;
+        private long index;
+
+        ClipSource(Clipboard.Clip clip, int baseX, int baseY, int baseZ) {
+            this.clip = clip;
+            this.baseX = baseX;
+            this.baseY = baseY;
+            this.baseZ = baseZ;
+            this.total = clip.volume();
+        }
+
+        @Override
+        public Target next() {
+            Block[] blocks = clip.blocks();
+            while (index < total) {
+                int i = (int) index;
+                index++;
+                Block block = blocks[i];
+                if (block == null) {
+                    continue;
+                }
+                long plane = (long) clip.sizeY() * clip.sizeZ();
+                int x = (int) (i / plane);
+                int y = (i / clip.sizeZ()) % clip.sizeY();
+                int z = i % clip.sizeZ();
+                return new Target(baseX + x, baseY + y, baseZ + z, block);
+            }
+            return null;
+        }
+
+        @Override
+        public long total() {
+            return total;
+        }
+
+        @Override
+        public boolean uniquePositions() {
+            return true;
+        }
+    }
+
     /** Recorre los cambios de un registro, para restaurarlos. */
     private static final class LogSource implements Source {
         private final ChangeLog log;

@@ -511,6 +511,14 @@ public final class Commands {
                 sendError(sender, "El portapapeles está vacío. Usa //copy o //cut primero.");
                 return true;
             }
+            if (clip.get().volume() > RegionEditor.MAX_VOLUME) {
+                pasteBatch(sender, player, clip.get());
+                return true;
+            }
+            if (BatchJobs.isRunning(player.getName())) {
+                sendError(sender, BUSY);
+                return true;
+            }
             try {
                 Edit edit = Clipboard.paste(clip.get(), player.getLevel(), player.getFloorX(), player.getFloorY(),
                         player.getFloorZ());
@@ -520,6 +528,23 @@ public final class Commands {
                 sendError(sender, e.getMessage());
             }
             return true;
+        }
+
+        /** Pega un portapapeles grande (esquemas) por lotes, para no bloquear el servidor. */
+        private static void pasteBatch(CommandSender sender, Player player, Clipboard.Clip clip) {
+            String name = player.getName();
+            if (clip.volume() > RegionEditor.SCHEM_MAX_VOLUME) {
+                sendError(sender, "El portapapeles tiene " + fmt(clip.volume()) + " bloques; el máximo es "
+                        + fmt(RegionEditor.SCHEM_MAX_VOLUME) + ".");
+                return;
+            }
+            if (BatchJobs.isRunning(name)) {
+                sendError(sender, BUSY);
+                return;
+            }
+            BatchJobs.start(name, sender, "bloques pegados",
+                    BatchJob.paste(clip, player.getLevel(), player.getFloorX(), player.getFloorY(), player.getFloorZ()),
+                    edit -> History.push(name, edit));
         }
     }
 

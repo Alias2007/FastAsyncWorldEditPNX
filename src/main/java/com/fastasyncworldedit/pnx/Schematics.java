@@ -328,8 +328,8 @@ public final class Schematics {
             throw new IOException("el formato .schematic clásico admite como máximo 32767 por dimensión");
         }
         long volume = (long) sx * sy * sz;
-        if (volume > RegionEditor.MAX_VOLUME) {
-            throw new IOException("el esquema tiene " + volume + " bloques; el máximo es " + RegionEditor.MAX_VOLUME);
+        if (volume > RegionEditor.SCHEM_MAX_VOLUME) {
+            throw new IOException("el esquema tiene " + volume + " bloques; el máximo es " + RegionEditor.SCHEM_MAX_VOLUME);
         }
         return volume;
     }
