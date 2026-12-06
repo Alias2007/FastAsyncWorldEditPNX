@@ -2,6 +2,7 @@ package com.fastasyncworldedit.pnx;
 
 import com.fastasyncworldedit.pnx.Selections.Region;
 import org.powernukkitx.block.Block;
+import org.powernukkitx.block.BlockState;
 import org.powernukkitx.level.Level;
 
 import java.util.Iterator;
@@ -122,23 +123,52 @@ public final class BatchJob {
      * @return el bloque original, o null si el bloque no guarda un id registrado
      */
     static Block originalBlock(Block broken) {
-        if (broken == null) {
+        if (broken == null || GET_TAG == null) {
             return null;
         }
         try {
-            var state = broken.getBlockState();
+            BlockState state = broken.getBlockState();
             if (state == null) {
                 return null;
             }
-            String name = state.getBlockStateTag().getCompound("Block").getString("name");
-            if (name == null || name.isEmpty()) {
+            Object tag = GET_TAG.invoke(state);
+            Object inner = GET_COMPOUND.invoke(tag, "Block");
+            Object name = GET_STRING.invoke(inner, "name");
+            if (!(name instanceof String) || ((String) name).isEmpty()) {
                 return null;
             }
-            String canonical = RegionEditor.canonicalId(name);
+            String canonical = RegionEditor.canonicalId((String) name);
             return canonical == null ? null : Block.get(canonical);
-        } catch (RuntimeException e) {
+        } catch (ReflectiveOperationException | RuntimeException e) {
             return null;
         }
+    }
+
+    /*
+     * NbtMap (org.cloudburstmc.nbt) no está en el classpath de compilación del plugin, así que sus métodos se
+     * buscan por reflexión. Si alguno no existe, GET_TAG queda null y originalBlock devuelve null.
+     */
+    private static final java.lang.reflect.Method GET_TAG;
+    private static final java.lang.reflect.Method GET_COMPOUND;
+    private static final java.lang.reflect.Method GET_STRING;
+
+    static {
+        java.lang.reflect.Method tag = null;
+        java.lang.reflect.Method compound = null;
+        java.lang.reflect.Method string = null;
+        try {
+            Class<?> nbt = Class.forName("org.cloudburstmc.nbt.NbtMap");
+            tag = BlockState.class.getMethod("getBlockStateTag");
+            compound = nbt.getMethod("getCompound", String.class);
+            string = nbt.getMethod("getString", String.class);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            tag = null;
+            compound = null;
+            string = null;
+        }
+        GET_TAG = tag;
+        GET_COMPOUND = compound;
+        GET_STRING = string;
     }
 
     /** El bloque válido que más se repite entre las seis caras. Aire y bloques rotos no cuentan. */
