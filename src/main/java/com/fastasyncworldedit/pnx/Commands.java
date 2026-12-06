@@ -495,6 +495,17 @@ public final class Commands {
         }
     }
 
+    /**
+     * Aviso sobre las posiciones que no se pudieron escribir (fuera de la altura del mundo o con error).
+     * Devuelve cadena vacía si no hubo ninguna, para no mostrar nada en el caso normal.
+     */
+    static String failureNote(long failed) {
+        if (failed <= 0) {
+            return "";
+        }
+        return ". No se pudieron colocar " + fmt(failed) + " bloques (fuera de la altura del mundo o con error)";
+    }
+
     public static final class PasteCommand extends Command {
         public PasteCommand() {
             super("/paste", "Pega el portapapeles en tu posición actual", "//paste");
@@ -523,7 +534,7 @@ public final class Commands {
                 Edit edit = Clipboard.paste(clip.get(), player.getLevel(), player.getFloorX(), player.getFloorY(),
                         player.getFloorZ());
                 History.push(player.getName(), edit);
-                sender.sendMessage(OK + fmt(edit.changed()) + " bloques pegados");
+                sender.sendMessage(OK + fmt(edit.changed()) + " bloques pegados" + failureNote(edit.failed()));
             } catch (IllegalArgumentException e) {
                 sendError(sender, e.getMessage());
             }

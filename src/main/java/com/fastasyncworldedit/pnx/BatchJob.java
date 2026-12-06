@@ -49,6 +49,9 @@ public final class BatchJob {
     private final ChangeLog log;
     private final long total;
     private long scanned;
+    private long failed;
+    private int lastCx = Integer.MIN_VALUE;
+    private int lastCz = Integer.MIN_VALUE;
     private boolean finished;
     private boolean cancelled;
     private RuntimeException error;
@@ -266,7 +269,7 @@ public final class BatchJob {
     /** Cierra el registro y devuelve la operación con todo lo cambiado hasta ahora. */
     public RegionEditor.Edit result() {
         log.seal();
-        return new RegionEditor.Edit(level, scanned, log);
+        return new RegionEditor.Edit(level, scanned, log, failed);
     }
 
     public boolean finished() {
@@ -286,6 +289,11 @@ public final class BatchJob {
         return scanned;
     }
 
+    /** Posiciones que no se pudieron escribir (fuera de la altura del mundo o con error). */
+    public long failed() {
+        return failed;
+    }
+
     public long total() {
         return total;
     }
@@ -300,12 +308,24 @@ public final class BatchJob {
     }
 
     private void apply(Target target) {
+        if (!level.isYInRange(target.y())) {
+            failed++;
+            return;
+        }
+        int cx = target.x() >> 4;
+        int cz = target.z() >> 4;
+        if (cx != lastCx || cz != lastCz) {
+            lastCx = cx;
+            lastCz = cz;
+            RegionEditor.prepareChunk(level, cx, cz);
+        }
         Block current = read(level, target.x(), target.y(), target.z());
         boolean wrote;
         try {
             wrote = level.setBlock(target.x(), target.y(), target.z(), target.block().clone(), true, false);
         } catch (RuntimeException ignored) {
-            // Igual que RegionEditor.placeAt: un bloque que no se puede escribir se omite.
+            // Igual que RegionEditor.placeAt: un bloque que no se puede escribir se omite y se cuenta.
+            failed++;
             return;
         }
         if (wrote) {

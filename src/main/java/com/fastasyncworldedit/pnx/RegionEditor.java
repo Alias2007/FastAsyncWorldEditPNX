@@ -43,7 +43,15 @@ public final class RegionEditor {
     }
 
     /** Resultado de una operación: nivel, volumen revisado y cambios hechos. */
-    public record Edit(Level level, long scanned, ChangeLog changes) {
+    /**
+     * Resultado de una operación: {@code scanned} posiciones revisadas, {@code changes} cambios deshacibles y
+     * {@code failed} posiciones que no se pudieron escribir (fuera de la altura del mundo o con error).
+     */
+    public record Edit(Level level, long scanned, ChangeLog changes, long failed) {
+        public Edit(Level level, long scanned, ChangeLog changes) {
+            this(level, scanned, changes, 0L);
+        }
+
         public long changed() {
             return changes.count();
         }
@@ -816,6 +824,18 @@ public final class RegionEditor {
      * @return el cambio, o null si no se pudo escribir
      */
     public static Change placeAt(Level level, int x, int y, int z, Block template) {
+        return placeAt(level, x, y, z, template, null);
+    }
+
+    /**
+     * Igual que {@link #placeAt(Level, int, int, int, Block)}, pero cuenta en {@code failed[0]} las posiciones que
+     * no se pudieron escribir (fuera de la altura del mundo o con error). {@code failed} puede ser null.
+     */
+    static Change placeAt(Level level, int x, int y, int z, Block template, long[] failed) {
+        if (!level.isYInRange(y)) {
+            countFailure(failed);
+            return null;
+        }
         try {
             Block before = read(level, x, y, z);
             Block snapshot = before == null ? null : before.clone();
@@ -823,9 +843,27 @@ public final class RegionEditor {
                 return new Change(x, y, z, snapshot);
             }
         } catch (RuntimeException ignored) {
-            // Un bloque que no se puede escribir se omite.
+            countFailure(failed);
         }
         return null;
+    }
+
+    private static void countFailure(long[] failed) {
+        if (failed != null) {
+            failed[0]++;
+        }
+    }
+
+    /**
+     * Genera o carga el chunk que contiene (x, z) antes de escribir en él. Si el chunk solo existe como vacío,
+     * el generador de terreno lo rellenaría después y borraría lo que ya se pegó.
+     */
+    static void prepareChunk(Level level, int chunkX, int chunkZ) {
+        try {
+            level.getOrGenerateChunk(chunkX, chunkZ);
+        } catch (RuntimeException ignored) {
+            // Si el chunk no se puede generar, la escritura sigue y los bloques que no entren se cuentan como fallidos.
+        }
     }
 
     /** Coloca un bloque en una sola posición (por ejemplo, la plataforma de //up) como edición deshacible. */

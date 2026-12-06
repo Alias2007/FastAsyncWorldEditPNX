@@ -171,6 +171,12 @@ public final class Clipboard {
                     "El portapapeles tiene " + clip.volume() + " bloques; el máximo es " + RegionEditor.MAX_VOLUME + ".");
         }
         ChangeLog log = new ChangeLog();
+        long[] failed = new long[1];
+        int baseX = px + clip.offX();
+        int baseY = py + clip.offY();
+        int baseZ = pz + clip.offZ();
+        int lastCx = Integer.MIN_VALUE;
+        int lastCz = Integer.MIN_VALUE;
         for (int x = 0; x < clip.sizeX(); x++) {
             for (int y = 0; y < clip.sizeY(); y++) {
                 for (int z = 0; z < clip.sizeZ(); z++) {
@@ -178,15 +184,21 @@ public final class Clipboard {
                     if (b == null) {
                         continue;
                     }
-                    RegionEditor.Change c = RegionEditor.placeAt(level,
-                            px + clip.offX() + x, py + clip.offY() + y, pz + clip.offZ() + z, b);
+                    int wx = baseX + x;
+                    int wz = baseZ + z;
+                    if ((wx >> 4) != lastCx || (wz >> 4) != lastCz) {
+                        lastCx = wx >> 4;
+                        lastCz = wz >> 4;
+                        RegionEditor.prepareChunk(level, lastCx, lastCz);
+                    }
+                    RegionEditor.Change c = RegionEditor.placeAt(level, wx, baseY + y, wz, b, failed);
                     if (c != null) {
                         log.add(c);
                     }
                 }
             }
         }
-        return new RegionEditor.Edit(level, clip.volume(), log);
+        return new RegionEditor.Edit(level, clip.volume(), log, failed[0]);
     }
 
     /** Borra el portapapeles del jugador. */

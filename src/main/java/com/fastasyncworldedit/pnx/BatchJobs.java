@@ -122,7 +122,7 @@ public final class BatchJobs {
                     + " bloques) queda en el historial (//undo o //redo).");
         } else {
             say(run.sender, Commands.OK + "Terminada: " + fmt(job.changed()) + " " + run.summary
-                    + " (revisados " + fmt(job.scanned()) + ")");
+                    + " (revisados " + fmt(job.scanned()) + ")" + Commands.failureNote(job.failed()));
         }
         if (edit.changed() > 0) {
             run.onDone.accept(edit);
