@@ -7,7 +7,9 @@ import org.powernukkitx.level.Level;
 import org.powernukkitx.registry.Registries;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Operaciones sobre regiones. Cada operación devuelve un {@link Edit} con los bloques
@@ -798,6 +800,29 @@ public final class RegionEditor {
         } catch (RuntimeException e) {
             return null;
         }
+    }
+
+    /**
+     * Cuenta los bloques rotos de la región por su nombre original. Solo lee: no cambia nada. Un bloque sin nombre
+     * guardado se cuenta como "(sin nombre)".
+     */
+    public static Map<String, Long> scanBroken(Region region) {
+        checkVolume(region);
+        Level level = region.level();
+        Map<String, Long> counts = new HashMap<>();
+        for (int x = region.minX(); x <= region.maxX(); x++) {
+            for (int y = region.minY(); y <= region.maxY(); y++) {
+                for (int z = region.minZ(); z <= region.maxZ(); z++) {
+                    Block block = read(level, x, y, z);
+                    if (!isBroken(block)) {
+                        continue;
+                    }
+                    String name = BatchJob.originalName(block);
+                    counts.merge(name == null ? "(sin nombre)" : name, 1L, Long::sum);
+                }
+            }
+        }
+        return counts;
     }
 
     static boolean isBroken(Block block) {

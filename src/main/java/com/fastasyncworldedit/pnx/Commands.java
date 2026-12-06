@@ -15,8 +15,10 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -37,7 +39,7 @@ public final class Commands {
         return new Command[]{
                 new Pos1Command(), new Pos2Command(), new SizeCommand(),
                 new SetCommand(), new ReplaceCommand(), new WallsCommand(), new CountCommand(),
-                new FixBlockCommand(), new MvCommand(),
+                new FixBlockCommand(), new WorldFixCommand(), new MvCommand(),
                 new CopyCommand(), new CutCommand(), new PasteCommand(), new UndoCommand(),
                 new SchemCommand("schem"), new SchemCommand("schematic"),
                 new WandCommand(), new BrushCommand(),
@@ -381,6 +383,56 @@ public final class Commands {
             } catch (IllegalArgumentException e) {
                 sendError(sender, e.getMessage());
             }
+            return true;
+        }
+    }
+
+    /** //worldfix: lista los bloques rotos de la selección por nombre, para ver qué hay que reparar. Solo lectura. */
+    public static final class WorldFixCommand extends Command {
+        private static final int MAX_LINES = 30;
+
+        public WorldFixCommand() {
+            super("/worldfix", "Lista los bloques rotos de la selección por nombre y cuántos hay de cada uno (no cambia nada)",
+                    "//worldfix");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            Optional<Region> region = requireRegion(sender, player);
+            if (region.isEmpty()) {
+                return true;
+            }
+            Map<String, Long> counts;
+            try {
+                counts = RegionEditor.scanBroken(region.get());
+            } catch (IllegalArgumentException e) {
+                sendError(sender, e.getMessage());
+                return true;
+            }
+            if (counts.isEmpty()) {
+                sender.sendMessage(OK + "No hay bloques rotos en la selección.");
+                return true;
+            }
+            long total = counts.values().stream().mapToLong(Long::longValue).sum();
+            sender.sendMessage(OK + fmt(total) + " bloques rotos, de " + counts.size() + " nombres distintos:");
+            List<Map.Entry<String, Long>> sorted = new ArrayList<>(counts.entrySet());
+            sorted.sort(Map.Entry.<String, Long>comparingByValue().reversed()
+                    .thenComparing(Map.Entry.comparingByKey()));
+            int shown = 0;
+            for (Map.Entry<String, Long> e : sorted) {
+                if (shown++ == MAX_LINES) {
+                    sender.sendMessage("  ... y " + fmt(sorted.size() - MAX_LINES) + " nombres más");
+                    break;
+                }
+                String state = RegionEditor.canonicalId(e.getKey()) == null
+                        ? "no registrado en PNX" : "registrado en PNX";
+                sender.sendMessage("  " + e.getKey() + ": " + fmt(e.getValue()) + " (" + state + ")");
+            }
+            sender.sendMessage("Para repararlos usa //fixblock.");
             return true;
         }
     }
@@ -2547,6 +2599,7 @@ public final class Commands {
             sender.sendMessage("  //walls <bloque> - paredes laterales");
             sender.sendMessage("  //count <bloque> - contar bloques");
             sender.sendMessage("  //fixblock [-t] [bloque] - reparar bloques rotos: id original, vecinos o cobblestone (-t: solo árboles)");
+            sender.sendMessage("  //worldfix - listar los bloques rotos de la selección por nombre (no cambia nada)");
             sender.sendMessage("  //copy, //cut, //paste - portapapeles");
             sender.sendMessage("  //undo [n] - deshacer la última operación (o las n últimas)");
             sender.sendMessage("  //redo [n] - rehacer la última operación deshecha (o las n últimas)");

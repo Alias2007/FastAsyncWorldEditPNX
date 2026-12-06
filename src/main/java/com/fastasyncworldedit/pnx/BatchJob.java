@@ -126,6 +126,23 @@ public final class BatchJob {
      * @return el bloque original, o null si el bloque no guarda un id registrado
      */
     static Block originalBlock(Block broken) {
+        String name = originalName(broken);
+        if (name == null) {
+            return null;
+        }
+        try {
+            String canonical = RegionEditor.canonicalId(name);
+            return canonical == null ? null : Block.get(canonical);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Nombre original que PNX guardó en un bloque roto (por ejemplo "minecraft:grass_path"), tal como viene del
+     * mundo, aunque no esté registrado. Devuelve null si el bloque no tiene nombre guardado.
+     */
+    static String originalName(Block broken) {
         if (broken == null || GET_TAG == null) {
             return null;
         }
@@ -140,8 +157,7 @@ public final class BatchJob {
             if (!(name instanceof String) || ((String) name).isEmpty()) {
                 return null;
             }
-            String canonical = RegionEditor.canonicalId((String) name);
-            return canonical == null ? null : Block.get(canonical);
+            return (String) name;
         } catch (ReflectiveOperationException | RuntimeException e) {
             return null;
         }
