@@ -322,7 +322,8 @@ public final class BatchJob {
         Block current = read(level, target.x(), target.y(), target.z());
         boolean wrote;
         try {
-            wrote = level.setBlock(target.x(), target.y(), target.z(), target.block().clone(), true, false);
+            // direct=false: ver RegionEditor.placeAt. Los paquetes se agrupan por chunk al final del tick.
+            wrote = level.setBlock(target.x(), target.y(), target.z(), target.block().clone(), false, false);
         } catch (RuntimeException ignored) {
             // Igual que RegionEditor.placeAt: un bloque que no se puede escribir se omite y se cuenta.
             failed++;

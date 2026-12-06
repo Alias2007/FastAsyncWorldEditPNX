@@ -507,6 +507,12 @@ public final class Commands {
     }
 
     public static final class PasteCommand extends Command {
+        /**
+         * Hasta este tamaño el pegado es inmediato. Por encima, va por lotes para repartir el trabajo entre ticks
+         * y no mandar de golpe miles de cambios al cliente.
+         */
+        static final long PASTE_SYNC_MAX = 65_536L;
+
         public PasteCommand() {
             super("/paste", "Pega el portapapeles en tu posición actual", "//paste");
         }
@@ -522,7 +528,7 @@ public final class Commands {
                 sendError(sender, "El portapapeles está vacío. Usa //copy o //cut primero.");
                 return true;
             }
-            if (clip.get().volume() > RegionEditor.MAX_VOLUME) {
+            if (clip.get().volume() > PASTE_SYNC_MAX) {
                 pasteBatch(sender, player, clip.get());
                 return true;
             }

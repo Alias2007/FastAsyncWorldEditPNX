@@ -839,7 +839,9 @@ public final class RegionEditor {
         try {
             Block before = read(level, x, y, z);
             Block snapshot = before == null ? null : before.clone();
-            if (level.setBlock(x, y, z, template.clone(), true, false)) {
+            // direct=false: el cambio se envía agrupado al final del tick (por chunk). Con direct=true
+            // se mandaba un paquete por bloque, y un pegado grande saturaba al cliente.
+            if (level.setBlock(x, y, z, template.clone(), false, false)) {
                 return new Change(x, y, z, snapshot);
             }
         } catch (RuntimeException ignored) {
