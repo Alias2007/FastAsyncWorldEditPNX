@@ -184,6 +184,9 @@ public final class Schematics {
         List<String> unknown = new ArrayList<>();
         long repaired = 0;
         int index = 0;
+        Block[] resolvedByKey = new Block[1 << 16];
+        boolean[] looked = new boolean[1 << 16];
+        boolean[] unresolved = new boolean[1 << 16];
         for (int y = 0; y < sy; y++) {
             for (int z = 0; z < sz; z++) {
                 for (int x = 0; x < sx; x++) {
@@ -194,17 +197,26 @@ public final class Schematics {
                         id |= high << 8;
                     }
                     int metadata = index < blockData.length ? blockData[index] & 0x0f : 0;
-                    String modernId = legacyToModern(id, metadata);
-                    Block resolved = modernId == null ? null : RegionEditor.resolve(modernId);
-                    if (resolved == null) {
-                        String unknownId = "legacy:" + id;
-                        if (!unknown.contains(unknownId)) {
-                            unknown.add(unknownId);
+                    // id (12 bits) + metadato (4 bits) = clave de 16 bits: cada combinación se resuelve una sola vez.
+                    int key = (id << 4) | metadata;
+                    if (!looked[key]) {
+                        looked[key] = true;
+                        String modernId = legacyToModern(id, metadata);
+                        Block resolved = modernId == null ? null : RegionEditor.resolve(modernId);
+                        if (resolved == null) {
+                            String unknownId = "legacy:" + id;
+                            if (!unknown.contains(unknownId)) {
+                                unknown.add(unknownId);
+                            }
+                            resolved = fallback;
+                            unresolved[key] = true;
                         }
-                        resolved = fallback;
+                        resolvedByKey[key] = resolved;
+                    }
+                    if (unresolved[key]) {
                         repaired++;
                     }
-                    blocks[(x * sy + y) * sz + z] = resolved == null ? null : resolved.clone();
+                    blocks[(x * sy + y) * sz + z] = resolvedByKey[key];
                     index++;
                 }
             }
@@ -245,6 +257,9 @@ public final class Schematics {
         List<String> unknown = new ArrayList<>();
         long repaired = 0;
         int[] cursor = {0};
+        Block[] paletteBlocks = new Block[ids.length];
+        boolean[] looked = new boolean[ids.length];
+        boolean[] unresolved = new boolean[ids.length];
 
         // Sponge almacena los bloques con X rápido, luego Z y finalmente Y.
         for (int y = 0; y < sy; y++) {
@@ -254,16 +269,24 @@ public final class Schematics {
                     if (paletteIndex < 0 || paletteIndex >= ids.length || ids[paletteIndex] == null) {
                         throw new IOException("BlockData contiene un índice de paleta inválido: " + paletteIndex);
                     }
-                    String id = ids[paletteIndex];
-                    Block resolved = RegionEditor.resolve(id);
-                    if (resolved == null) {
-                        if (!unknown.contains(id)) {
-                            unknown.add(id);
+                    // Cada entrada de la paleta se resuelve una sola vez y todas sus celdas comparten esa instancia.
+                    if (!looked[paletteIndex]) {
+                        looked[paletteIndex] = true;
+                        String id = ids[paletteIndex];
+                        Block resolved = RegionEditor.resolve(id);
+                        if (resolved == null) {
+                            if (!unknown.contains(id)) {
+                                unknown.add(id);
+                            }
+                            resolved = fallback;
+                            unresolved[paletteIndex] = true;
                         }
-                        resolved = fallback;
+                        paletteBlocks[paletteIndex] = resolved;
+                    }
+                    if (unresolved[paletteIndex]) {
                         repaired++;
                     }
-                    blocks[(x * sy + y) * sz + z] = resolved == null ? null : resolved.clone();
+                    blocks[(x * sy + y) * sz + z] = paletteBlocks[paletteIndex];
                 }
             }
         }

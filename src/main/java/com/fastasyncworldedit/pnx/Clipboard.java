@@ -4,6 +4,7 @@ import com.fastasyncworldedit.pnx.Selections.Region;
 import org.powernukkitx.block.Block;
 import org.powernukkitx.level.Level;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -37,11 +38,14 @@ public final class Clipboard {
         int sz = region.maxZ() - region.minZ() + 1;
         Block[] blocks = new Block[sx * sy * sz];
         Level level = region.level();
+        // Un solo objeto por tipo de bloque (runtime id): una región de millones de celdas usa pocos objetos.
+        Map<Integer, Block> byRuntimeId = new HashMap<>();
         for (int x = 0; x < sx; x++) {
             for (int y = 0; y < sy; y++) {
                 for (int z = 0; z < sz; z++) {
                     Block b = level.getBlock(region.minX() + x, region.minY() + y, region.minZ() + z);
-                    blocks[(x * sy + y) * sz + z] = b == null ? null : b.clone();
+                    blocks[(x * sy + y) * sz + z] = b == null ? null
+                            : byRuntimeId.computeIfAbsent(b.getRuntimeId(), key -> b.clone());
                 }
             }
         }
