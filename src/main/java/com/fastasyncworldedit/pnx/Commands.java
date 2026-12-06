@@ -387,8 +387,8 @@ public final class Commands {
 
     public static final class FixBlockCommand extends Command {
         public FixBlockCommand() {
-            super("/fixblock", "Repara bloques rotos: por defecto solo troncos y hojas; con -a, todos",
-                    "//fixblock [-a] [bloque]");
+            super("/fixblock", "Repara todos los bloques rotos de la selección (-t: solo árboles)",
+                    "//fixblock [-t] [bloque]");
         }
 
         @Override
@@ -397,26 +397,43 @@ public final class Commands {
             if (player == null) {
                 return true;
             }
-            final boolean treeOnly = !(args.length > 0 && args[0].equals("-a"));
-            int skip = treeOnly ? 0 : 1;
-            String input = args.length > skip ? args[skip] : RegionEditor.DEFAULT_FIX_BLOCK;
-            Block replacement = RegionEditor.resolve(input);
-            if (replacement == null) {
-                sendError(sender, "El bloque de reemplazo no existe en PNX: " + input);
-                return true;
+            boolean trees = false;
+            int skip = 0;
+            while (skip < args.length && args[skip].startsWith("-")) {
+                if (args[skip].equals("-t")) {
+                    trees = true;
+                } else if (!args[skip].equals("-a")) {
+                    sendError(sender, "Opción desconocida: " + args[skip] + " (usa -t o nada)");
+                    return true;
+                }
+                skip++;
             }
+            final boolean treeOnly = trees;
+            Block explicit = null;
+            String label;
+            if (args.length > skip) {
+                explicit = RegionEditor.resolve(args[skip]);
+                if (explicit == null) {
+                    sendError(sender, "El bloque de reemplazo no existe en PNX: " + args[skip]);
+                    return true;
+                }
+                label = "por " + args[skip];
+            } else {
+                label = "según sus vecinos";
+            }
+            final Block fixed = explicit;
+            Block fallback = RegionEditor.resolve(RegionEditor.DEFAULT_FIX_BLOCK);
             Optional<Region> region = requireRegion(sender, player);
             if (region.isEmpty()) {
                 return true;
             }
             Region target = region.get();
-            String what = treeOnly ? "troncos y hojas rotos reparados por " : "bloques rotos reparados por ";
-            if (batchIfLarge(sender, player, target, () -> BatchJob.fixBroken(target, replacement, treeOnly),
-                    what + input)) {
+            String what = (treeOnly ? "bloques rotos de árboles reparados " : "bloques rotos reparados ") + label;
+            if (batchIfLarge(sender, player, target,
+                    () -> BatchJob.fixBroken(target, fixed, fallback, treeOnly), what)) {
                 return true;
             }
-            runEdit(sender, player, target, () -> RegionEditor.fixBroken(target, replacement, treeOnly),
-                    what + input);
+            runEdit(sender, player, target, () -> RegionEditor.fixBroken(target, fixed, fallback, treeOnly), what);
             return true;
         }
     }
@@ -2458,7 +2475,7 @@ public final class Commands {
             sender.sendMessage("  //replace [de] <a> - reemplazar bloques (de: bloque, lista, *, !bloque; a: bloque o 50%bloque,50%otro)");
             sender.sendMessage("  //walls <bloque> - paredes laterales");
             sender.sendMessage("  //count <bloque> - contar bloques");
-            sender.sendMessage("  //fixblock [-a] [bloque] - reparar bloques rotos (troncos y hojas; -a todos)");
+            sender.sendMessage("  //fixblock [-t] [bloque] - reparar todos los bloques rotos (-t: solo árboles)");
             sender.sendMessage("  //copy, //cut, //paste - portapapeles");
             sender.sendMessage("  //undo [n] - deshacer la última operación (o las n últimas)");
             sender.sendMessage("  //redo [n] - rehacer la última operación deshecha (o las n últimas)");

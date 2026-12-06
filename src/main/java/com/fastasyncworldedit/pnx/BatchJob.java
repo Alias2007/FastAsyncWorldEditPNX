@@ -83,11 +83,14 @@ public final class BatchJob {
     }
 
     /**
-     * Repara bloques con id no válido o bugueados. Con {@code treeOnly}, solo los que están pegados a
-     * un tronco, madera u hoja conocidos: PNX no conserva el id original de un bloque roto, así que el
-     * árbol se reconoce por sus vecinos.
+     * Repara bloques con id no válido o bugueados.
+     *
+     * @param explicit bloque fijo que eligió el jugador, o null para usar el bloque más común entre los vecinos
+     * @param fallback bloque que se usa si no hay vecinos válidos y no se eligió uno
+     * @param treeOnly solo los bloques pegados a un tronco, madera u hoja conocidos. PNX no conserva el id
+     *                 original de un bloque roto, así que el árbol se reconoce por sus vecinos.
      */
-    public static BatchJob fixBroken(Region region, Block replacement, boolean treeOnly) {
+    public static BatchJob fixBroken(Region region, Block explicit, Block fallback, boolean treeOnly) {
         return box(region, (level, x, y, z) -> {
             if (!RegionEditor.isBroken(read(level, x, y, z))) {
                 return null;
@@ -95,8 +98,32 @@ public final class BatchJob {
             if (treeOnly && !touchesTree(level, x, y, z)) {
                 return null;
             }
-            return replacement;
+            if (explicit != null) {
+                return explicit;
+            }
+            Block neighbour = dominantNeighbour(level, x, y, z);
+            return neighbour != null ? neighbour : fallback;
         });
+    }
+
+    /** El bloque válido que más se repite entre las seis caras. Aire y bloques rotos no cuentan. */
+    static Block dominantNeighbour(Level level, int x, int y, int z) {
+        int[][] faces = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+        java.util.Map<String, Integer> counts = new java.util.HashMap<>();
+        Block best = null;
+        int bestCount = 0;
+        for (int[] f : faces) {
+            Block b = read(level, x + f[0], y + f[1], z + f[2]);
+            if (b == null || RegionEditor.isBroken(b) || RegionEditor.AIR.equals(b.getId())) {
+                continue;
+            }
+            int count = counts.merge(b.getId(), 1, Integer::sum);
+            if (count > bestCount) {
+                bestCount = count;
+                best = b;
+            }
+        }
+        return best;
     }
 
     /** true si alguna cara del bloque es un tronco, madera u hoja conocidos. */

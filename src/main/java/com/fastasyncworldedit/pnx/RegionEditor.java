@@ -80,9 +80,9 @@ public final class RegionEditor {
      * Reemplaza los bloques cuyo id no está registrado en PNX, o que se leen como BlockUnknown
      * o lanzan excepción al leerlos.
      */
-    public static Edit fixBroken(Region region, Block replacement, boolean treeOnly) {
+    public static Edit fixBroken(Region region, Block explicit, Block fallback, boolean treeOnly) {
         checkVolume(region);
-        return runSync(BatchJob.fixBroken(region, replacement, treeOnly));
+        return runSync(BatchJob.fixBroken(region, explicit, fallback, treeOnly));
     }
 
     /** Reemplaza las celdas que cumplen la máscara por un bloque elegido del patrón. */
