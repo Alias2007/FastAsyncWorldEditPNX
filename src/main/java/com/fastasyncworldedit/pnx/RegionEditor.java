@@ -823,7 +823,7 @@ public final class RegionEditor {
         return null;
     }
 
-    /** Coloca un bloque en una sola posición (por ejemplo, una plataforma de //up -g) como edición deshacible. */
+    /** Coloca un bloque en una sola posición (por ejemplo, la plataforma de //up) como edición deshacible. */
     public static Edit platformAt(Level level, int x, int y, int z, Block template) {
         ChangeLog log = new ChangeLog();
         place(level, log, x, y, z, template);

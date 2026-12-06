@@ -37,7 +37,7 @@ public final class Commands {
         return new Command[]{
                 new Pos1Command(), new Pos2Command(), new SizeCommand(),
                 new SetCommand(), new ReplaceCommand(), new WallsCommand(), new CountCommand(),
-                new FixBlockCommand(),
+                new FixBlockCommand(), new MvCommand(),
                 new CopyCommand(), new CutCommand(), new PasteCommand(), new UndoCommand(),
                 new SchemCommand("schem"), new SchemCommand("schematic"),
                 new WandCommand(), new BrushCommand(),
@@ -1315,15 +1315,16 @@ public final class Commands {
     }
 
     /**
-     * //up [-f] [-g] distancia: sube al jugador. -f activa el vuelo; -g pone cristal bajo el destino
-     * para no caer al llegar.
+     * //up [-f] [-n] distancia: sube al jugador. Por defecto pone cristal bajo el destino para no caer al
+     * llegar; -n no lo pone; -f activa el vuelo. -g se acepta por compatibilidad (ya es el valor por defecto).
      */
     public static final class UpCommand extends Command {
         /** Altura máxima del mundo Overworld en PNX (y = 319). */
         private static final int MAX_Y = 319;
 
         public UpCommand() {
-            super("/up", "Sube al jugador una distancia (-f vuelo, -g cristal bajo los pies)", "//up [-f] [-g] <distancia>");
+            super("/up", "Sube al jugador una distancia (cristal bajo los pies; -n sin cristal, -f vuelo)",
+                    "//up [-f] [-n] <distancia>");
         }
 
         @Override
@@ -1333,7 +1334,7 @@ public final class Commands {
                 return true;
             }
             boolean fly = false;
-            boolean glass = false;
+            boolean glass = true;
             String distanceText = null;
             for (String arg : args) {
                 if (arg.startsWith("-")) {
@@ -1342,8 +1343,10 @@ public final class Commands {
                             fly = true;
                         } else if (flag == 'g') {
                             glass = true;
+                        } else if (flag == 'n') {
+                            glass = false;
                         } else {
-                            sendError(sender, "Bandera desconocida: -" + flag + " (usa -f o -g).");
+                            sendError(sender, "Bandera desconocida: -" + flag + " (usa -f, -n o -g).");
                             return true;
                         }
                     }
@@ -1352,7 +1355,7 @@ public final class Commands {
                 }
             }
             if (distanceText == null) {
-                sendError(sender, "Uso: //up [-f] [-g] <distancia>");
+                sendError(sender, "Uso: //up [-f] [-n] <distancia>");
                 return true;
             }
             int distance = parseCount(sender, distanceText, 1, MAX_Y);
@@ -1389,6 +1392,32 @@ public final class Commands {
             sender.sendMessage(OK + "Subiste " + distance + " bloques"
                     + (glass ? " (con cristal bajo los pies)" : "")
                     + (fly ? " y activaste el vuelo" : "") + ".");
+            return true;
+        }
+    }
+
+    /**
+     * /mv create &lt;nombre&gt; void [bloque]: crea un mundo vacío (generador void) y deja un bloque en el centro.
+     */
+    public static final class MvCommand extends Command {
+        public MvCommand() {
+            super("/mv", "Crea un mundo vacío con un bloque en el centro", "/mv create <nombre> void [bloque]");
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            Worlds.Request request = Worlds.parse(args);
+            if (request.error() != null) {
+                sendError(sender, request.error());
+                return true;
+            }
+            String error = Worlds.createVoid(request.name(), request.block());
+            if (error != null) {
+                sendError(sender, error);
+                return true;
+            }
+            sender.sendMessage(OK + "Mundo " + request.name() + " creado (vacío). Bloque " + request.block()
+                    + " en x=0, y=" + Worlds.CENTER_Y + ", z=0.");
             return true;
         }
     }
@@ -2521,7 +2550,8 @@ public final class Commands {
             sender.sendMessage("  //sphere, //cyl <bloque> [radio] - esfera o cilindro en tu posición");
             sender.sendMessage("  //hollow - vaciar el interior de la selección");
             sender.sendMessage("  //flip <x|y|z> - reflejar la selección");
-            sender.sendMessage("  //up [-f] [-g] <distancia> - subir (-f vuelo, -g cristal bajo los pies)");
+            sender.sendMessage("  //up [-f] [-n] <distancia> - subir (cristal bajo los pies; -n sin cristal, -f vuelo)");
+            sender.sendMessage("  /mv create <nombre> void [bloque] - crear un mundo vacío con un bloque en el centro");
             sender.sendMessage("  //symmetry <1|2|3|off> - simetría: 1 norte-sur, 2 este-oeste, 3 los cuatro; clic derecho fija el centro");
             sender.sendMessage("  //expand|contract <cantidad> <n|s|e|w|u|d> - agranda o reduce la selección");
             sender.sendMessage("  //shift <cantidad> <n|s|e|w|u|d> - mueve la selección sin mover bloques");
