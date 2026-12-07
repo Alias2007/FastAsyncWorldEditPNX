@@ -13,7 +13,7 @@ Plugin inicial de edición de mundo para PowerNukkitX (rama master, API `3.0.6`)
 | `//walls <bloque>` | Construye las paredes laterales de la selección |
 | `//count <bloque>` | Cuenta los bloques de un tipo en la selección |
 | `//fixblock [-t] [bloque]` | Repara todos los bloques rotos de la selección (id no registrado o leídos como `BlockUnknown`). Sin bloque, primero restaura el id original que PNX guardó en el bloque roto; si no lo tiene, usa el más común entre los vecinos válidos (si no hay ninguno, `minecraft:cobblestone`). Con `-t`, solo los que están pegados a troncos, madera u hojas |
-| `//worldfix` | Lista los bloques rotos de la selección por nombre, con cuántos hay de cada uno, y si PNX los tiene registrados. No cambia nada; para repararlos usa `//fixblock` |
+| `//worldfix [-s]` | Analiza todo el mundo y lista los bloques rotos por nombre, con cuántos hay de cada uno y si PNX los tiene registrados. Carga los chunks de a poco, sin trabar el servidor, y descarga los que cargó. Con `-s`, solo la selección. No cambia ningún bloque; para repararlos usa `//fixblock` |
 | `//copy`, `//cut`, `//paste` | Portapapeles por jugador, pegado en tu posición actual |
 | `//rotate <90\|180\|270>` | Gira el portapapeles alrededor del eje vertical |
 | `//flipclip <x\|y\|z>` | Voltea el portapapeles a lo largo de un eje |

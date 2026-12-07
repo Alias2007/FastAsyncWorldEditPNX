@@ -387,19 +387,57 @@ public final class Commands {
         }
     }
 
-    /** //worldfix: lista los bloques rotos de la selección por nombre, para ver qué hay que reparar. Solo lectura. */
+    /**
+     * Imprime la lista de bloques rotos por nombre: total, un renglón por nombre (con si PNX lo tiene registrado) y
+     * una pista para repararlos. Se usa tanto para la selección como para el mundo entero.
+     */
+    static void printBroken(CommandSender sender, Map<String, Long> counts) {
+        if (counts.isEmpty()) {
+            sender.sendMessage(OK + "No hay bloques rotos.");
+            return;
+        }
+        long total = counts.values().stream().mapToLong(Long::longValue).sum();
+        sender.sendMessage(OK + fmt(total) + " bloques rotos, de " + counts.size() + " nombres distintos:");
+        List<Map.Entry<String, Long>> sorted = new ArrayList<>(counts.entrySet());
+        sorted.sort(Map.Entry.<String, Long>comparingByValue().reversed()
+                .thenComparing(Map.Entry.comparingByKey()));
+        int shown = 0;
+        for (Map.Entry<String, Long> e : sorted) {
+            if (shown++ == WorldFixCommand.MAX_LINES) {
+                sender.sendMessage("  ... y " + fmt(sorted.size() - WorldFixCommand.MAX_LINES) + " nombres más");
+                break;
+            }
+            String state = RegionEditor.canonicalId(e.getKey()) == null
+                    ? "no registrado en PNX" : "registrado en PNX";
+            sender.sendMessage("  " + e.getKey() + ": " + fmt(e.getValue()) + " (" + state + ")");
+        }
+        sender.sendMessage("Para repararlos usa //fixblock.");
+    }
+
+    /**
+     * //worldfix: lista los bloques rotos por nombre para ver qué hay que reparar. Sin argumentos analiza todo el
+     * mundo del jugador; con -s, solo la selección. No cambia ningún bloque.
+     */
     public static final class WorldFixCommand extends Command {
-        private static final int MAX_LINES = 30;
+        static final int MAX_LINES = 30;
 
         public WorldFixCommand() {
-            super("/worldfix", "Lista los bloques rotos de la selección por nombre y cuántos hay de cada uno (no cambia nada)",
-                    "//worldfix");
+            super("/worldfix", "Lista los bloques rotos por nombre: de todo el mundo, o de la selección con -s (no cambia nada)",
+                    "//worldfix [-s]");
         }
 
         @Override
         public boolean execute(CommandSender sender, String commandLabel, String[] args) {
             Player player = requirePlayer(sender);
             if (player == null) {
+                return true;
+            }
+            if (args.length == 0) {
+                WorldScan.start(sender, player.getName(), player.getLevel());
+                return true;
+            }
+            if (!args[0].equals("-s") || args.length > 1) {
+                sendError(sender, "Uso: //worldfix (todo el mundo) o //worldfix -s (la selección)");
                 return true;
             }
             Optional<Region> region = requireRegion(sender, player);
@@ -413,26 +451,7 @@ public final class Commands {
                 sendError(sender, e.getMessage());
                 return true;
             }
-            if (counts.isEmpty()) {
-                sender.sendMessage(OK + "No hay bloques rotos en la selección.");
-                return true;
-            }
-            long total = counts.values().stream().mapToLong(Long::longValue).sum();
-            sender.sendMessage(OK + fmt(total) + " bloques rotos, de " + counts.size() + " nombres distintos:");
-            List<Map.Entry<String, Long>> sorted = new ArrayList<>(counts.entrySet());
-            sorted.sort(Map.Entry.<String, Long>comparingByValue().reversed()
-                    .thenComparing(Map.Entry.comparingByKey()));
-            int shown = 0;
-            for (Map.Entry<String, Long> e : sorted) {
-                if (shown++ == MAX_LINES) {
-                    sender.sendMessage("  ... y " + fmt(sorted.size() - MAX_LINES) + " nombres más");
-                    break;
-                }
-                String state = RegionEditor.canonicalId(e.getKey()) == null
-                        ? "no registrado en PNX" : "registrado en PNX";
-                sender.sendMessage("  " + e.getKey() + ": " + fmt(e.getValue()) + " (" + state + ")");
-            }
-            sender.sendMessage("Para repararlos usa //fixblock.");
+            printBroken(sender, counts);
             return true;
         }
     }
@@ -2599,7 +2618,7 @@ public final class Commands {
             sender.sendMessage("  //walls <bloque> - paredes laterales");
             sender.sendMessage("  //count <bloque> - contar bloques");
             sender.sendMessage("  //fixblock [-t] [bloque] - reparar bloques rotos: id original, vecinos o cobblestone (-t: solo árboles)");
-            sender.sendMessage("  //worldfix - listar los bloques rotos de la selección por nombre (no cambia nada)");
+            sender.sendMessage("  //worldfix [-s] - listar los bloques rotos por nombre: de todo el mundo, o de la selección con -s (no cambia nada)");
             sender.sendMessage("  //copy, //cut, //paste - portapapeles");
             sender.sendMessage("  //undo [n] - deshacer la última operación (o las n últimas)");
             sender.sendMessage("  //redo [n] - rehacer la última operación deshecha (o las n últimas)");
