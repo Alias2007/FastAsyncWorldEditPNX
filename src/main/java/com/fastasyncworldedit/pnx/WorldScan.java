@@ -29,19 +29,41 @@ final class WorldScan {
     /** Tipo de clave de LevelDB que guarda la versión de cada chunk ("," en PNX, ver LevelDBKeyUtil.VERSION). */
     static final byte VERSION_TAG = ',';
 
-    /** Nombres de jugador con un análisis en curso: uno por jugador. */
+    /** Cada cuánto se informa el avance al que lo pidió (consola o jugador). */
+    static final long PROGRESS_EVERY_NANOS = 5_000_000_000L;
+
+    /** Mundos con un análisis en curso: uno por mundo. */
     private static final Set<String> ACTIVE = new HashSet<>();
 
     private final Level level;
     private final long[] chunks;
     private final Map<String, Long> counts = new HashMap<>();
+    private final boolean fix;
+    /** Bloque que reemplaza a todos los rotos; null: restaurar el nombre original, o usar {@link #fallback}. */
+    private final Block explicit;
+    private final Block fallback;
+    private final ChangeLog log = new ChangeLog();
+    private final long[] failed = new long[1];
+    private long changed;
     private int next;
     private long skipped;
+    private long lastReport = System.nanoTime();
     private TaskHandler handler;
+    /** Quien pidió el análisis: su historial es el que deshace //undo. */
+    private String owner = "";
 
+    /** Solo análisis: no cambia nada. */
     WorldScan(Level level, long[] chunks) {
+        this(level, chunks, false, null, null);
+    }
+
+    /** Con {@code fix}, cada bloque roto se reemplaza y el cambio queda en el historial (//undo). */
+    WorldScan(Level level, long[] chunks, boolean fix, Block explicit, Block fallback) {
         this.level = level;
         this.chunks = chunks;
+        this.fix = fix;
+        this.explicit = explicit;
+        this.fallback = fallback;
     }
 
     /** Empaqueta (x, z) de un chunk en un solo long. */
@@ -114,6 +136,21 @@ final class WorldScan {
         return counts;
     }
 
+    /** Bloques reemplazados hasta ahora (solo en modo fix). */
+    long changed() {
+        return changed;
+    }
+
+    /** Chunks ya analizados. */
+    int analyzed() {
+        return next;
+    }
+
+    /** Total de chunks guardados que se van a analizar. */
+    int total() {
+        return chunks.length;
+    }
+
     /** Chunks guardados que no se pudieron cargar. */
     long skipped() {
         return skipped;
@@ -153,10 +190,21 @@ final class WorldScan {
                 for (int x = 0; x < 16; x++) {
                     for (int y = 0; y < 16; y++) {
                         for (int z = 0; z < 16; z++) {
-                            Block block = level.getBlock(chunkX * 16 + x, baseY + y, chunkZ * 16 + z, 0, false);
-                            if (block != null && RegionEditor.isBroken(block)) {
-                                String name = BatchJob.originalName(block);
-                                counts.merge(name == null ? "(sin nombre)" : name, 1L, Long::sum);
+                            int wx = chunkX * 16 + x;
+                            int wy = baseY + y;
+                            int wz = chunkZ * 16 + z;
+                            Block block = level.getBlock(wx, wy, wz, 0, false);
+                            if (block == null || !RegionEditor.isBroken(block)) {
+                                continue;
+                            }
+                            String name = BatchJob.originalName(block);
+                            counts.merge(name == null ? "(sin nombre)" : name, 1L, Long::sum);
+                            if (fix) {
+                                RegionEditor.Change c = RegionEditor.placeAt(level, wx, wy, wz, replacementFor(block), failed);
+                                if (c != null) {
+                                    log.add(c);
+                                    changed++;
+                                }
                             }
                         }
                     }
@@ -170,16 +218,31 @@ final class WorldScan {
         }
     }
 
+    /** Bloque que reemplaza a uno roto: el explícito, o su nombre original si PNX lo tiene, o el de respaldo. */
+    private Block replacementFor(Block broken) {
+        if (explicit != null) {
+            return explicit;
+        }
+        Block original = BatchJob.originalBlock(broken);
+        return original != null ? original : fallback;
+    }
+
     /**
-     * Empieza el análisis del mundo del jugador: primero lista los chunks en un hilo aparte (leer la base puede
-     * tardar), y después los analiza por tick sin trabar el servidor.
+     * Empieza el análisis de un mundo: primero lista los chunks en un hilo aparte (leer la base puede tardar), y
+     * después los analiza por tick sin trabar el servidor. Lo puede pedir un jugador o la consola.
      */
-    static void start(CommandSender sender, String playerName, Level level) {
-        if (!ACTIVE.add(playerName)) {
-            sender.sendMessage(Commands.ERR + "Ya tienes un análisis del mundo en curso.");
+    static void start(CommandSender sender, Level level) {
+        start(sender, level, false, null, null);
+    }
+
+    /** Con {@code fix}, además de analizar repara los bloques rotos (ver {@link #replacementFor}). */
+    static void start(CommandSender sender, Level level, boolean fix, Block explicit, Block fallback) {
+        String world = level.getName();
+        if (!ACTIVE.add(world)) {
+            sender.sendMessage(Commands.ERR + "Ya hay un análisis en curso del mundo " + world + ".");
             return;
         }
-        sender.sendMessage(Commands.OK + "Listando los chunks de " + level.getName() + "...");
+        sender.sendMessage(Commands.OK + (fix ? "Reparando" : "Analizando") + " el mundo " + world + ": listando chunks...");
         Server.getInstance().getScheduler().scheduleAsyncTask(new AsyncTask() {
             private long[] found;
             private String error;
@@ -196,38 +259,61 @@ final class WorldScan {
             @Override
             public void onCompletion(Server server) {
                 if (error != null) {
-                    ACTIVE.remove(playerName);
+                    ACTIVE.remove(world);
                     sender.sendMessage(Commands.ERR + "No se pudo leer el mundo: " + error);
                     return;
                 }
-                WorldScan job = new WorldScan(level, found);
-                sender.sendMessage(Commands.OK + "Analizando " + found.length + " chunks guardados...");
+                WorldScan job = new WorldScan(level, found, fix, explicit, fallback);
+                job.owner = sender.getName();
+                sender.sendMessage(Commands.OK + (fix ? "Reparando " : "Analizando ") + found.length
+                        + " chunks de " + world + "...");
                 job.handler = Server.getInstance().getScheduler()
-                        .scheduleRepeatingTask(() -> job.tick(playerName, sender), 1, false);
+                        .scheduleRepeatingTask(() -> job.tick(world, sender), 1, false);
             }
         });
     }
 
-    private void tick(String playerName, CommandSender sender) {
+    private void tick(String world, CommandSender sender) {
         try {
             if (!step()) {
+                long now = System.nanoTime();
+                if (now - lastReport >= PROGRESS_EVERY_NANOS) {
+                    lastReport = now;
+                    sender.sendMessage(Commands.OK + progressLine());
+                }
                 return;
             }
         } catch (RuntimeException e) {
-            finish(playerName);
+            finish(world);
             sender.sendMessage(Commands.ERR + "El análisis se detuvo: " + e);
             return;
         }
-        finish(playerName);
-        sender.sendMessage(Commands.OK + "Mundo analizado: " + chunks.length + " chunks, "
-                + skipped + " no se pudieron cargar.");
+        finish(world);
+        sender.sendMessage(Commands.OK + "Mundo " + world + " analizado: " + analyzed() + " de " + total()
+                + " chunks, " + skipped + " no se pudieron cargar.");
         Commands.printBroken(sender, counts);
+        if (fix) {
+            if (changed > 0) {
+                History.push(owner, new RegionEditor.Edit(level, changed, log, failed[0]));
+            }
+            sender.sendMessage(Commands.OK + "Reparados " + Commands.fmt(changed) + " bloques en " + world
+                    + (changed > 0 ? ". Para deshacerlo: //undo." : ".") + Commands.failureNote(failed[0]));
+        }
     }
 
-    private void finish(String playerName) {
+    /** Avance: chunks analizados sobre el total, con porcentaje, y los bloques rotos encontrados hasta ahora. */
+    String progressLine() {
+        long broken = counts.values().stream().mapToLong(Long::longValue).sum();
+        int total = chunks.length;
+        long percent = total == 0 ? 100 : (long) analyzed() * 100 / total;
+        return "Analizando " + analyzed() + " de " + total + " chunks (" + percent + "%), "
+                + broken + " bloques rotos hasta ahora.";
+    }
+
+    private void finish(String world) {
         if (handler != null) {
             handler.cancel();
         }
-        ACTIVE.remove(playerName);
+        ACTIVE.remove(world);
     }
 }

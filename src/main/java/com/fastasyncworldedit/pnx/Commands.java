@@ -4,6 +4,7 @@ import com.fastasyncworldedit.pnx.RegionEditor.Edit;
 import com.fastasyncworldedit.pnx.Selections.Point;
 import com.fastasyncworldedit.pnx.Selections.Region;
 import org.powernukkitx.Player;
+import org.powernukkitx.Server;
 import org.powernukkitx.block.Block;
 import org.powernukkitx.command.Command;
 import org.powernukkitx.command.CommandSender;
@@ -89,7 +90,7 @@ public final class Commands {
         return region;
     }
 
-    private static String fmt(long n) {
+    static String fmt(long n) {
         return String.format("%,d", n);
     }
 
@@ -422,37 +423,100 @@ public final class Commands {
         static final int MAX_LINES = 30;
 
         public WorldFixCommand() {
-            super("/worldfix", "Lista los bloques rotos por nombre: de todo el mundo, o de la selección con -s (no cambia nada)",
-                    "//worldfix [-s]");
+            super("/worldfix", "Analiza un mundo y lista los bloques rotos; con fix los repara (-s: solo la selección, sin fix)",
+                    "//worldfix [-s] [mundo] | //worldfix [mundo] fix [bloque]");
         }
 
         @Override
         public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
-            if (player == null) {
+            int fixAt = -1;
+            for (int i = 0; i < args.length; i++) {
+                if (args[i].equals("fix")) {
+                    fixAt = i;
+                    break;
+                }
+            }
+            if (fixAt >= 0) {
+                return repair(sender, args, fixAt);
+            }
+            boolean selection = args.length > 0 && args[0].equals("-s");
+            int skip = selection ? 1 : 0;
+            if (args.length > skip + 1) {
+                sendError(sender, "Uso: //worldfix [-s] [mundo]  o  //worldfix [mundo] fix [bloque]");
                 return true;
             }
-            if (args.length == 0) {
-                WorldScan.start(sender, player.getName(), player.getLevel());
+            String worldName = args.length > skip ? args[skip] : null;
+            if (selection) {
+                if (worldName != null) {
+                    sendError(sender, "Con -s se analiza la selección del jugador, no un mundo.");
+                    return true;
+                }
+                Player player = requirePlayer(sender);
+                if (player == null) {
+                    return true;
+                }
+                Optional<Region> region = requireRegion(sender, player);
+                if (region.isEmpty()) {
+                    return true;
+                }
+                Map<String, Long> counts;
+                try {
+                    counts = RegionEditor.scanBroken(region.get());
+                } catch (IllegalArgumentException e) {
+                    sendError(sender, e.getMessage());
+                    return true;
+                }
+                printBroken(sender, counts);
                 return true;
             }
-            if (!args[0].equals("-s") || args.length > 1) {
-                sendError(sender, "Uso: //worldfix (todo el mundo) o //worldfix -s (la selección)");
-                return true;
+            Level level = worldFor(sender, worldName);
+            if (level != null) {
+                WorldScan.start(sender, level);
             }
-            Optional<Region> region = requireRegion(sender, player);
-            if (region.isEmpty()) {
-                return true;
-            }
-            Map<String, Long> counts;
-            try {
-                counts = RegionEditor.scanBroken(region.get());
-            } catch (IllegalArgumentException e) {
-                sendError(sender, e.getMessage());
-                return true;
-            }
-            printBroken(sender, counts);
             return true;
+        }
+
+        /** //worldfix [mundo] fix [bloque]: repara los bloques rotos de todo el mundo. */
+        private boolean repair(CommandSender sender, String[] args, int fixAt) {
+            if (fixAt > 1 || args.length > fixAt + 2) {
+                sendError(sender, "Uso: //worldfix [mundo] fix [bloque]");
+                return true;
+            }
+            String worldName = fixAt == 1 ? args[0] : null;
+            Block explicit = null;
+            if (args.length > fixAt + 1) {
+                explicit = RegionEditor.resolve(args[fixAt + 1]);
+                if (explicit == null) {
+                    sendError(sender, "El bloque de reemplazo no existe en PNX: " + args[fixAt + 1]);
+                    return true;
+                }
+            }
+            Level level = worldFor(sender, worldName);
+            if (level == null) {
+                return true;
+            }
+            Block fallback = RegionEditor.resolve(RegionEditor.DEFAULT_FIX_BLOCK);
+            WorldScan.start(sender, level, true, explicit, fallback);
+            return true;
+        }
+
+        /** Mundo indicado, o el del jugador, o el por defecto desde consola. Avisa y devuelve null si no hay ninguno. */
+        private static Level worldFor(CommandSender sender, String worldName) {
+            if (worldName != null) {
+                Level level = Server.getInstance().getLevelByName(worldName);
+                if (level == null) {
+                    sendError(sender, "No existe el mundo: " + worldName);
+                }
+                return level;
+            }
+            if (sender.isPlayer()) {
+                return sender.asPlayer().getLevel();
+            }
+            Level level = Server.getInstance().getDefaultLevel();
+            if (level == null) {
+                sendError(sender, "No hay un mundo por defecto. Indica el mundo: //worldfix <mundo>");
+            }
+            return level;
         }
     }
 
@@ -2618,7 +2682,8 @@ public final class Commands {
             sender.sendMessage("  //walls <bloque> - paredes laterales");
             sender.sendMessage("  //count <bloque> - contar bloques");
             sender.sendMessage("  //fixblock [-t] [bloque] - reparar bloques rotos: id original, vecinos o cobblestone (-t: solo árboles)");
-            sender.sendMessage("  //worldfix [-s] - listar los bloques rotos por nombre: de todo el mundo, o de la selección con -s (no cambia nada)");
+            sender.sendMessage("  //worldfix [-s] [mundo] - analizar un mundo (o la selección con -s) y listar los bloques rotos (no cambia nada)");
+            sender.sendMessage("  //worldfix [mundo] fix [bloque] - reparar los bloques rotos de todo el mundo (sin bloque: nombre original o cobblestone; //undo lo deshace)");
             sender.sendMessage("  //copy, //cut, //paste - portapapeles");
             sender.sendMessage("  //undo [n] - deshacer la última operación (o las n últimas)");
             sender.sendMessage("  //redo [n] - rehacer la última operación deshecha (o las n últimas)");
