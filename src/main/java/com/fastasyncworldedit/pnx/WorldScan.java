@@ -176,6 +176,7 @@ final class WorldScan {
             skipped++;
             return;
         }
+        boolean dirty = false;
         try {
             IChunk chunk = provider.getLoadedChunk(chunkX, chunkZ);
             if (chunk == null) {
@@ -204,6 +205,7 @@ final class WorldScan {
                                 if (c != null) {
                                     log.add(c);
                                     changed++;
+                                    dirty = true;
                                 }
                             }
                         }
@@ -211,10 +213,22 @@ final class WorldScan {
                 }
             }
         } finally {
+            // Descargar sin guardar tira los cambios de la reparación: el chunk se guarda antes.
+            if (dirty) {
+                saveChunk(provider, chunkX, chunkZ);
+            }
             // Solo se descarga lo que este análisis cargó: los chunks de los jugadores se quedan como estaban.
             if (!wasLoaded) {
                 provider.unloadChunk(chunkX, chunkZ, true);
             }
+        }
+    }
+
+    private void saveChunk(LevelProvider provider, int chunkX, int chunkZ) {
+        try {
+            provider.saveChunk(chunkX, chunkZ);
+        } catch (RuntimeException e) {
+            failed[0]++;
         }
     }
 
