@@ -408,8 +408,15 @@ public final class Commands {
                 sender.sendMessage("  ... y " + fmt(sorted.size() - WorldFixCommand.MAX_LINES) + " nombres más");
                 break;
             }
-            String state = RegionEditor.canonicalId(e.getKey()) == null
-                    ? "no registrado en PNX" : "registrado en PNX";
+            String state;
+            if (RegionEditor.canonicalId(e.getKey()) != null) {
+                state = "registrado en PNX";
+            } else {
+                // Sin estados a la vista: se muestra el equivalente de la variante por defecto del nombre.
+                String alias = LegacyNames.firstRegistered(
+                        LegacyNames.bedrockCandidates(e.getKey(), Map.of()), LegacyNames.REGISTERED);
+                state = alias == null ? "no registrado en PNX" : "se repara como " + alias;
+            }
             sender.sendMessage("  " + e.getKey() + ": " + fmt(e.getValue()) + " (" + state + ")");
         }
         sender.sendMessage("Para repararlos usa //fixblock.");

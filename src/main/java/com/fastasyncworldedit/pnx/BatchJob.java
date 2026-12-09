@@ -6,6 +6,8 @@ import org.powernukkitx.block.BlockState;
 import org.powernukkitx.level.Level;
 
 import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * Operación que se aplica por partes. Cada {@link #step()} procesa posiciones durante un tiempo fijo y
@@ -118,23 +120,62 @@ public final class BatchJob {
     }
 
     /**
-     * Bloque original de un bloque roto. Cuando PNX no reconoce el estado de un bloque lo guarda como BlockUnknown,
-     * y el id original queda en la etiqueta del estado ("Block" → "name"). Solo se devuelve si ese id existe en el
-     * registro de PNX. Se usa el estado por defecto de ese bloque, porque PNX no ofrece buscar el estado exacto
-     * (orientación, variante) a partir de su hash.
-     *
-     * @return el bloque original, o null si el bloque no guarda un id registrado
+     * Bloque con el que se repara un bloque roto, o null si no hay ninguno. Se usa el estado por defecto del bloque
+     * elegido, porque PNX no ofrece buscar el estado exacto (orientación, variante) a partir de su hash.
      */
     static Block originalBlock(Block broken) {
+        String repair = repairName(broken);
+        if (repair == null) {
+            return null;
+        }
+        try {
+            return Block.get(repair);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Id registrado en PNX con el que se repara un bloque roto. Si el nombre original está registrado, es ese.
+     * Si no, se traduce el nombre con sus estados (madera, color, variante) como en los esquemas.
+     *
+     * @return el id registrado, o null si ningún candidato existe en PNX
+     */
+    static String repairName(Block broken) {
         String name = originalName(broken);
         if (name == null) {
             return null;
         }
+        String canonical = RegionEditor.canonicalId(name);
+        if (canonical != null) {
+            return canonical;
+        }
+        return LegacyNames.firstRegistered(LegacyNames.bedrockCandidates(name, originalStates(broken)),
+                LegacyNames.REGISTERED);
+    }
+
+    /** Estados originales que PNX guardó en un bloque roto ("Block" → "states"). Vacío si no hay. */
+    static Map<String, String> originalStates(Block broken) {
+        if (broken == null || GET_TAG == null || GET_COMPOUND == null) {
+            return Map.of();
+        }
         try {
-            String canonical = RegionEditor.canonicalId(name);
-            return canonical == null ? null : Block.get(canonical);
-        } catch (RuntimeException e) {
-            return null;
+            BlockState state = broken.getBlockState();
+            if (state == null) {
+                return Map.of();
+            }
+            Object inner = GET_COMPOUND.invoke(GET_TAG.invoke(state), "Block");
+            Object states = GET_COMPOUND.invoke(inner, "states");
+            if (!(states instanceof Map<?, ?> map)) {
+                return Map.of();
+            }
+            Map<String, String> out = new LinkedHashMap<>();
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                out.put(String.valueOf(entry.getKey()), String.valueOf(entry.getValue()));
+            }
+            return out;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return Map.of();
         }
     }
 

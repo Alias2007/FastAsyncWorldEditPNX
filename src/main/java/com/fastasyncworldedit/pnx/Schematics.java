@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeSet;
-import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 /**
@@ -32,24 +31,11 @@ public final class Schematics {
     private static final String FOLDER = "schematic";
     private static final int MAX_PALETTE = 65_536;
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9_-]{1,64}");
-    private static final String[] LEGACY_COLORS = {
+    static final String[] LEGACY_COLORS = {
             "white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray",
             "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"
     };
-    private static final String[] WOODS = {"oak", "spruce", "birch", "jungle", "acacia", "dark_oak"};
-    private static final String[] SLABS = {"stone_slab", "sandstone_slab", "oak_slab", "cobblestone_slab",
-            "brick_slab", "stone_brick_slab", "nether_brick_slab", "quartz_slab"};
-    private static final String[] DOUBLE_SLABS = {"smooth_stone", "smooth_sandstone", "oak_planks",
-            "cobblestone", "bricks", "stone_bricks", "nether_bricks", "quartz_block"};
-    private static final String[] FLOWERS = {"poppy", "blue_orchid", "allium", "azure_bluet", "red_tulip",
-            "orange_tulip", "white_tulip", "pink_tulip", "oxeye_daisy"};
-    private static final String[] DOUBLE_PLANTS = {"sunflower", "lilac", "tall_grass", "large_fern",
-            "rose_bush", "peony"};
-    private static final String[] INFESTED = {"infested_stone", "infested_cobblestone", "infested_stone_bricks",
-            "infested_mossy_stone_bricks", "infested_cracked_stone_bricks", "infested_chiseled_stone_bricks"};
-    /** Comprueba si un id está registrado en PNX; se usa al elegir entre candidatos. */
-    private static final Predicate<String> REGISTERED = id -> RegionEditor.canonicalId(id) != null;
-    private static final Map<Integer, String> LEGACY_TO_MODERN = createLegacyMap();
+    static final Map<Integer, String> LEGACY_TO_MODERN = createLegacyMap();
     private static final Map<String, Integer> MODERN_TO_LEGACY = createReverseLegacyMap();
 
     private Schematics() {
@@ -483,7 +469,7 @@ public final class Schematics {
 
     /** Bloque de un id numérico de Java pre-1.13, o null si ningún candidato está registrado en PNX. */
     private static Block resolveJava(int id, int metadata) {
-        String picked = firstRegistered(javaCandidates(id, metadata), REGISTERED);
+        String picked = LegacyNames.firstRegistered(LegacyNames.javaCandidates(id, metadata), LegacyNames.REGISTERED);
         return picked == null ? null : RegionEditor.resolve(picked);
     }
 
@@ -497,312 +483,11 @@ public final class Schematics {
         if (exact != null) {
             return exact;
         }
-        String picked = firstRegistered(bedrockCandidates(name, stateMap(key)), REGISTERED);
+        String picked = LegacyNames.firstRegistered(LegacyNames.bedrockCandidates(name, LegacyNames.stateMap(key)), LegacyNames.REGISTERED);
         return picked == null ? null : RegionEditor.resolve(picked);
     }
 
-    /**
-     * Nombres modernos candidatos para un id numérico de Java pre-1.13 y su metadato, del más específico al
-     * más general. El último es el bloque base del id, para que una variante desconocida no pierda todo el bloque.
-     */
-    static List<String> javaCandidates(int id, int data) {
-        int variant = data & 0x0f;
-        List<String> names = new ArrayList<>(3);
-        switch (id) {
-            case 1 -> names.add(switch (variant) {
-                case 1 -> "granite";
-                case 2 -> "polished_granite";
-                case 3 -> "diorite";
-                case 4 -> "polished_diorite";
-                case 5 -> "andesite";
-                case 6 -> "polished_andesite";
-                default -> "stone";
-            });
-            case 2 -> names.add("grass_block");
-            case 3 -> names.add(switch (variant) {
-                case 1 -> "coarse_dirt";
-                case 2 -> "podzol";
-                default -> "dirt";
-            });
-            // Un metadato fuera de rango no adivina una variante: se usa el bloque base del id.
-            case 5 -> {
-                if (variant < WOODS.length) names.add(WOODS[variant] + "_planks");
-            }
-            case 6 -> {
-                if ((data & 7) < WOODS.length) names.add(WOODS[data & 7] + "_sapling");
-            }
-            case 12 -> names.add(variant == 1 ? "red_sand" : "sand");
-            case 17 -> names.add(WOODS[variant & 3] + "_log");
-            case 18 -> names.add(WOODS[variant & 3] + "_leaves");
-            case 19 -> names.add(variant == 1 ? "wet_sponge" : "sponge");
-            case 24 -> names.add(switch (variant) {
-                case 1 -> "chiseled_sandstone";
-                case 2 -> "cut_sandstone";
-                default -> "sandstone";
-            });
-            case 31 -> {
-                // 0 = arbusto muerto, 1 = hierba, 2 = helecho (en Java 1.13+ la hierba se llama short_grass)
-                if (variant == 0) names.add("dead_bush");
-                else if (variant == 2) names.add("fern");
-                else {
-                    names.add("short_grass");
-                    names.add("grass");
-                }
-            }
-            case 32 -> names.add("dead_bush");
-            case 37 -> names.add("dandelion");
-            case 38 -> {
-                if (variant < FLOWERS.length) names.add(FLOWERS[variant]);
-            }
-            case 43 -> names.add(DOUBLE_SLABS[variant & 7]);
-            case 44 -> names.add(SLABS[variant & 7]);
-            case 97 -> {
-                if (variant < INFESTED.length) names.add(INFESTED[variant]);
-            }
-            case 125 -> {
-                if ((data & 7) < WOODS.length) names.add(WOODS[data & 7] + "_planks");
-            }
-            case 126 -> {
-                if ((data & 7) < WOODS.length) names.add(WOODS[data & 7] + "_slab");
-            }
-            case 139 -> names.add(variant == 1 ? "mossy_cobblestone_wall" : "cobblestone_wall");
-            case 161 -> names.add(variant == 1 ? "dark_oak_leaves" : "acacia_leaves");
-            case 162 -> names.add(variant == 1 ? "dark_oak_log" : "acacia_log");
-            case 175 -> {
-                if (variant < DOUBLE_PLANTS.length) names.add(DOUBLE_PLANTS[variant]);
-            }
-            case 98 -> names.add(switch (variant) {
-                case 1 -> "mossy_stone_bricks";
-                case 2 -> "cracked_stone_bricks";
-                case 3 -> "chiseled_stone_bricks";
-                default -> "stone_bricks";
-            });
-            case 155 -> names.add(switch (variant) {
-                case 1 -> "chiseled_quartz_block";
-                case 2 -> "quartz_pillar";
-                default -> "quartz_block";
-            });
-            default -> {
-                // Colores: lana, cristal, terracota, panel de cristal, alfombra, concreto y cajas de shulker.
-                if (id >= 219 && id <= 234) {
-                    // Las cajas de shulker tienen un id por color (219 blanco ... 234 negro); el metadato no se usa.
-                    names.add(LEGACY_COLORS[id - 219] + "_shulker_box");
-                } else {
-                    String suffix = switch (id) {
-                        case 35 -> "_wool";
-                        case 95 -> "_stained_glass";
-                        case 159 -> "_terracotta";
-                        case 160 -> "_stained_glass_pane";
-                        case 171 -> "_carpet";
-                        case 251 -> "_concrete";
-                        case 252 -> "_concrete_powder";
-                        default -> null;
-                    };
-                    if (suffix != null) {
-                        names.add(LEGACY_COLORS[variant] + suffix);
-                    }
-                }
-            }
-        }
-        String base = LEGACY_TO_MODERN.get(id);
-        if (base != null && !names.contains(base)) {
-            names.add(base);
-        }
-        return names;
-    }
-
-    /**
-     * Nombres candidatos para un nombre de Bedrock pre-1.13 (o de Java 1.13-1.16) con sus estados.
-     * No incluye el nombre tal cual: {@link #resolveSponge} lo prueba antes.
-     */
-    static List<String> bedrockCandidates(String rawName, Map<String, String> states) {
-        String name = canonicalBlockId(rawName);
-        String wood = woodOf(states, name.equals("log2") || name.equals("leaves2") ? "acacia" : "oak");
-        String color = colorOf(states);
-        String type;
-        return switch (name) {
-            case "grass" -> List.of("grass_block");
-            case "grass_path" -> List.of("dirt_path");
-            case "dirt" -> {
-                type = value(states, "dirt_type");
-                yield List.of(type.equals("coarse") ? "coarse_dirt" : type.equals("podzol") ? "podzol" : "dirt");
-            }
-            case "stone" -> {
-                type = value(states, "stone_type");
-                yield List.of(switch (type) {
-                    case "granite" -> "granite";
-                    case "polished_granite" -> "polished_granite";
-                    case "diorite" -> "diorite";
-                    case "polished_diorite" -> "polished_diorite";
-                    case "andesite" -> "andesite";
-                    case "polished_andesite" -> "polished_andesite";
-                    default -> "stone";
-                });
-            }
-            case "sandstone", "red_sandstone" -> {
-                type = value(states, "sand_stone_type");
-                String prefix = name.equals("red_sandstone") ? "red_" : "";
-                String base = prefix + "sandstone";
-                yield List.of(switch (type) {
-                    case "smooth" -> "smooth_" + base;
-                    case "cut" -> "cut_" + base;
-                    case "heiroglyphs" -> "chiseled_" + base;
-                    default -> base;
-                });
-            }
-            case "stonebrick" -> {
-                type = value(states, "stone_brick_type");
-                yield List.of(switch (type) {
-                    case "mossy_stone_brick" -> "mossy_stone_bricks";
-                    case "cracked_stone_brick" -> "cracked_stone_bricks";
-                    case "chiseled_stone_brick" -> "chiseled_stone_bricks";
-                    default -> "stone_bricks";
-                });
-            }
-            case "stone_slab" -> {
-                type = value(states, "stone_slab_type");
-                yield List.of(switch (type) {
-                    case "sand", "sandstone" -> "sandstone_slab";
-                    case "wood" -> "oak_slab";
-                    case "cobblestone" -> "cobblestone_slab";
-                    case "brick" -> "brick_slab";
-                    case "stone_brick" -> "stone_brick_slab";
-                    case "nether_brick" -> "nether_brick_slab";
-                    case "quartz" -> "quartz_slab";
-                    default -> "stone_slab";
-                });
-            }
-            case "planks" -> List.of(wood + "_planks");
-            case "log", "log2" -> List.of(wood + "_log");
-            case "leaves", "leaves2" -> List.of(wood + "_leaves");
-            case "sapling" -> List.of(wood + "_sapling");
-            case "wooden_slab" -> List.of(wood + "_slab");
-            case "wooden_stairs" -> List.of(wood + "_stairs");
-            case "fence" -> List.of(wood + "_fence");
-            case "fence_gate" -> List.of(wood + "_fence_gate");
-            case "wooden_door" -> List.of(wood + "_door");
-            case "trapdoor" -> List.of(wood + "_trapdoor");
-            case "wooden_pressure_plate" -> List.of(wood + "_pressure_plate");
-            case "wooden_button" -> List.of(wood + "_button");
-            case "tallgrass" -> {
-                type = value(states, "tall_grass_type");
-                yield switch (type) {
-                    case "tall" -> List.of("tall_grass");
-                    case "fern" -> List.of("fern");
-                    case "dead_bush" -> List.of("dead_bush");
-                    default -> List.of("short_grass", "grass");
-                };
-            }
-            case "double_plant" -> {
-                type = value(states, "double_plant_type");
-                yield List.of(switch (type) {
-                    case "sunflower" -> "sunflower";
-                    case "syringa" -> "lilac";
-                    case "double_fern" -> "large_fern";
-                    case "double_rose" -> "rose_bush";
-                    case "paeonia" -> "peony";
-                    default -> "tall_grass";
-                });
-            }
-            case "red_flower" -> {
-                type = value(states, "flower_type");
-                yield List.of(switch (type) {
-                    case "blue_orchid" -> "blue_orchid";
-                    case "allium" -> "allium";
-                    case "houstonia" -> "azure_bluet";
-                    case "red_tulip" -> "red_tulip";
-                    case "orange_tulip" -> "orange_tulip";
-                    case "white_tulip" -> "white_tulip";
-                    case "pink_tulip" -> "pink_tulip";
-                    case "oxeye_daisy" -> "oxeye_daisy";
-                    default -> "poppy";
-                });
-            }
-            case "yellow_flower" -> List.of("dandelion");
-            case "wool" -> List.of(color + "_wool");
-            case "stained_hardened_clay" -> List.of(color + "_terracotta");
-            case "hardened_clay" -> List.of("terracotta");
-            case "stained_glass" -> List.of(color + "_stained_glass");
-            case "stained_glass_pane" -> List.of(color + "_stained_glass_pane");
-            case "carpet" -> List.of(color + "_carpet");
-            case "concrete" -> List.of(color + "_concrete");
-            case "concretepowder" -> List.of(color + "_concrete_powder");
-            case "bed" -> List.of(color + "_bed");
-            case "brick_block" -> List.of("bricks");
-            case "nether_brick" -> List.of("nether_bricks");
-            case "red_nether_brick" -> List.of("red_nether_bricks");
-            case "end_bricks" -> List.of("end_stone_bricks");
-            case "flowing_water" -> List.of("water");
-            case "flowing_lava" -> List.of("lava");
-            case "lit_redstone_ore" -> List.of("redstone_ore");
-            case "unlit_redstone_torch", "lit_redstone_torch" -> List.of("redstone_torch");
-            case "lit_pumpkin" -> List.of("jack_o_lantern");
-            case "lit_furnace" -> List.of("furnace");
-            case "snow_layer" -> List.of("snow");
-            case "portal" -> List.of("nether_portal");
-            case "mob_spawner" -> List.of("spawner");
-            case "noteblock" -> List.of("note_block");
-            case "melon_block" -> List.of("melon");
-            default -> List.of();
-        };
-    }
-
-    /** Primer candidato que {@code registered} acepta, con prefijo minecraft:, o null si ninguno. */
-    static String firstRegistered(List<String> candidates, Predicate<String> registered) {
-        for (String candidate : candidates) {
-            String id = candidate.contains(":") ? candidate : "minecraft:" + candidate;
-            if (registered.test(id)) {
-                return id;
-            }
-        }
-        return null;
-    }
-
-    /** Estados de una entrada de paleta: {@code minecraft:log[axis=y,wood_type=oak]} da {axis=y, wood_type=oak}. */
-    static Map<String, String> stateMap(String paletteName) {
-        int open = paletteName.indexOf('[');
-        if (open < 0 || !paletteName.endsWith("]")) {
-            return Map.of();
-        }
-        Map<String, String> states = new LinkedHashMap<>();
-        for (String pair : paletteName.substring(open + 1, paletteName.length() - 1).split(",")) {
-            int equals = pair.indexOf('=');
-            if (equals > 0) {
-                states.put(pair.substring(0, equals).trim(), pair.substring(equals + 1).trim());
-            }
-        }
-        return states;
-    }
-
-    private static String value(Map<String, String> states, String key) {
-        String value = states.get(key);
-        return value == null ? "" : value.toLowerCase(Locale.ROOT);
-    }
-
-    private static String woodOf(Map<String, String> states, String fallback) {
-        String value = value(states, "wood_type");
-        for (String wood : WOODS) {
-            if (wood.equals(value)) {
-                return wood;
-            }
-        }
-        return fallback;
-    }
-
-    private static String colorOf(Map<String, String> states) {
-        String value = value(states, "color");
-        if (value.equals("silver")) {
-            return "light_gray";
-        }
-        for (String color : LEGACY_COLORS) {
-            if (color.equals(value)) {
-                return value;
-            }
-        }
-        return "white";
-    }
-
-    private static String canonicalBlockId(String blockId) {
+    static String canonicalBlockId(String blockId) {
         String id = blockId.toLowerCase(Locale.ROOT);
         return id.startsWith("minecraft:") ? id.substring("minecraft:".length()) : id;
     }
