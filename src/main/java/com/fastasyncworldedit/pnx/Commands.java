@@ -1575,10 +1575,12 @@ public final class Commands {
 
     /**
      * /mv create &lt;nombre&gt; void [bloque]: crea un mundo vacío (generador void) y deja un bloque en el centro.
+     * /mv create &lt;nombre&gt; trapping chunk [bloque]: igual, pero llena el chunk (0, 0) entero.
      */
     public static final class MvCommand extends Command {
         public MvCommand() {
-            super("/mv", "Crea un mundo vacío con un bloque en el centro", "/mv create <nombre> void [bloque]");
+            super("/mv", "Crea un mundo vacío con un bloque en el centro, o un chunk lleno",
+                    "/mv create <nombre> void [bloque] | /mv create <nombre> trapping chunk [bloque]");
         }
 
         @Override
@@ -1588,9 +1590,15 @@ public final class Commands {
                 sendError(sender, request.error());
                 return true;
             }
-            String error = Worlds.createVoid(request.name(), request.block());
+            String error = Worlds.create(request.name(), request.block(), request.fullChunk());
             if (error != null) {
                 sendError(sender, error);
+                return true;
+            }
+            if (request.fullChunk()) {
+                sender.sendMessage(OK + "Mundo " + request.name() + " creado. Chunk (0, 0) lleno de "
+                        + request.block() + " (x 0..15, y " + Worlds.MIN_Y + ".." + Worlds.FULL_CHUNK_TOP_Y
+                        + ", z 0..15).");
                 return true;
             }
             sender.sendMessage(OK + "Mundo " + request.name() + " creado (vacío). Bloque " + request.block()
@@ -2731,6 +2739,7 @@ public final class Commands {
             sender.sendMessage("  //flip <x|y|z> - reflejar la selección");
             sender.sendMessage("  //up [-f] [-n] <distancia> - subir (cristal bajo los pies; -n sin cristal, -f vuelo)");
             sender.sendMessage("  /mv create <nombre> void [bloque] - crear un mundo vacío con un bloque en el centro");
+            sender.sendMessage("  /mv create <nombre> trapping chunk [bloque] - crear un mundo con el chunk (0, 0) lleno de bedrock hasta y=-1");
             sender.sendMessage("  //symmetry <1|2|3|off> - simetría: 1 norte-sur, 2 este-oeste, 3 los cuatro; clic derecho fija el centro");
             sender.sendMessage("  //expand|contract <cantidad> <n|s|e|w|u|d> - agranda o reduce la selección");
             sender.sendMessage("  //shift <cantidad> <n|s|e|w|u|d> - mueve la selección sin mover bloques");

@@ -63,7 +63,8 @@ Plugin inicial de edición de mundo para PowerNukkitX (rama master, API `3.0.6`)
 | `//hollow` | Vacía el interior de la selección, dejando solo la capa exterior |
 | `//flip <x\|y\|z>` | Refleja la selección en un eje |
 | `//up [-f] [-n] <distancia>` | Sube al jugador la distancia indicada (1 a 319 bloques). Pone cristal bajo el destino para no caer; `-n` no lo pone; `-f` activa el vuelo. (`-g` sigue aceptado, pero ya es el valor por defecto) |
-| `/mv create <nombre> void [bloque]` | Crea un mundo vacío (generador void) con un solo bloque en x=0, y=64, z=0. Por defecto el bloque es `minecraft:stone`. Solo se admite el generador `void` |
+| `/mv create <nombre> void [bloque]` | Crea un mundo vacío (generador void) con un solo bloque en x=0, y=64, z=0. Por defecto el bloque es `minecraft:stone` |
+| `/mv create <nombre> trapping chunk [bloque]` | Igual que `void`, pero llena el chunk (0, 0) desde y=-64 hasta y=-1 (x 0..15, z 0..15). Por defecto el bloque es `minecraft:bedrock` |
 | `//symmetry <1\|2\|3\|off>` | Simetría tipo Axion: escribe el modo, haz clic derecho sobre el bloque del centro y las brochas se reflejan a través de él. `1` = norte y sur (refleja en Z), `2` = este y oeste (refleja en X), `3` = los cuatro lados. `off` la apaga; sin argumentos muestra el estado |
 | `//expand <cantidad> <dir>` | Agranda la selección hacia una dirección (`n`, `s`, `e`, `w`, `u`, `d`; también en español). No mueve bloques |
 | `//contract <cantidad> <dir>` | Reduce la selección desde un lado. Da error si quedaría vacía |
