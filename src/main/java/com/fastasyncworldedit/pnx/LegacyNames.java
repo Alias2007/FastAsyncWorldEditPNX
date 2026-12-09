@@ -1,6 +1,12 @@
 package com.fastasyncworldedit.pnx;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -25,6 +31,13 @@ final class LegacyNames {
             "rose_bush", "peony"};
     private static final String[] INFESTED = {"infested_stone", "infested_cobblestone", "infested_stone_bricks",
             "infested_mossy_stone_bricks", "infested_cracked_stone_bricks", "infested_chiseled_stone_bricks"};
+    /**
+     * Nombre de Java (1.13+, sin estados) -> identificador de Bedrock que registra PNX. PNX registra los ids de
+     * Bedrock (por ejemplo {@code noteblock}, {@code portal}, {@code stone_stairs}), así que los nombres de Java
+     * se traducen con esta tabla. Vacía si el recurso no está.
+     */
+    static final Map<String, String> JAVA_TO_BEDROCK = loadJavaToBedrock();
+
     /** Comprueba si un id está registrado en PNX; se usa al elegir entre candidatos. */
     static final Predicate<String> REGISTERED = id -> RegionEditor.canonicalId(id) != null;
     /**
@@ -110,7 +123,10 @@ final class LegacyNames {
             });
             default -> {
                 // Colores: lana, cristal, terracota, panel de cristal, alfombra, concreto y cajas de shulker.
-                if (id >= 219 && id <= 234) {
+                if (id >= 235 && id <= 250) {
+                    // Terracota esmaltada: id 235 blanca ... 250 negra; el metadato es la orientación.
+                    names.add(Schematics.LEGACY_COLORS[id - 235] + "_glazed_terracotta");
+                } else if (id >= 219 && id <= 234) {
                     // Las cajas de shulker tienen un id por color (219 blanco ... 234 negro); el metadato no se usa.
                     names.add(Schematics.LEGACY_COLORS[id - 219] + "_shulker_box");
                 } else {
@@ -273,15 +289,57 @@ final class LegacyNames {
         };
     }
 
-    /** Primer candidato que {@code registered} acepta, con prefijo minecraft:, o null si ninguno. */
+    /**
+     * Primer candidato con id registrado en PNX, con prefijo minecraft:, o null si ninguno. Un candidato sin
+     * registro se prueba también con su traducción de Java a Bedrock.
+     */
     static String firstRegistered(List<String> candidates, Predicate<String> registered) {
         for (String candidate : candidates) {
             String id = candidate.contains(":") ? candidate : "minecraft:" + candidate;
             if (registered.test(id)) {
                 return id;
             }
+            String bedrock = JAVA_TO_BEDROCK.get(id);
+            if (bedrock != null && registered.test(bedrock)) {
+                return bedrock;
+            }
         }
         return null;
+    }
+
+    /**
+     * Id registrado con el que se repara un bloque, a partir de su nombre y estados: primero el nombre tal cual,
+     * luego sus equivalentes de Bedrock o Java. Null si ninguno existe en PNX.
+     */
+    static String repairFor(String name, Map<String, String> states) {
+        List<String> candidates = new ArrayList<>();
+        candidates.add(name);
+        candidates.addAll(bedrockCandidates(name, states));
+        return firstRegistered(candidates, REGISTERED);
+    }
+
+    private static Map<String, String> loadJavaToBedrock() {
+        Map<String, String> table = new HashMap<>();
+        try (InputStream in = LegacyNames.class.getResourceAsStream("/java_block_names.txt")) {
+            if (in == null) {
+                return table;
+            }
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (line.isBlank() || line.startsWith("#")) {
+                        continue;
+                    }
+                    String[] parts = line.trim().split("\\s+");
+                    if (parts.length == 2) {
+                        table.put(parts[0], parts[1]);
+                    }
+                }
+            }
+        } catch (IOException e) {
+            table.clear();
+        }
+        return table;
     }
 
     /** Estados de una entrada de paleta: {@code minecraft:log[axis=y,wood_type=oak]} da {axis=y, wood_type=oak}. */

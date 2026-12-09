@@ -413,8 +413,7 @@ public final class Commands {
                 state = "registrado en PNX";
             } else {
                 // Sin estados a la vista: se muestra el equivalente de la variante por defecto del nombre.
-                String alias = LegacyNames.firstRegistered(
-                        LegacyNames.bedrockCandidates(e.getKey(), Map.of()), LegacyNames.REGISTERED);
+                String alias = LegacyNames.repairFor(e.getKey(), Map.of());
                 state = alias == null ? "no registrado en PNX" : "se repara como " + alias;
             }
             sender.sendMessage("  " + e.getKey() + ": " + fmt(e.getValue()) + " (" + state + ")");
@@ -1586,12 +1585,16 @@ public final class Commands {
      */
     public static final class MvCommand extends Command {
         public MvCommand() {
-            super("/mv", "Crea un mundo vacío con un bloque en el centro, o un chunk lleno",
-                    "/mv create <nombre> void [bloque] | /mv create <nombre> trapping chunk [bloque]");
+            super("/mv", "Crea un mundo vacío con un bloque en el centro, o un chunk lleno; o te lleva a un mundo",
+                    "/mv create <nombre> void [bloque] | /mv create <nombre> trapping chunk [bloque] | /mv tp <mundo>");
         }
 
         @Override
         public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            if (args.length > 0 && "tp".equalsIgnoreCase(args[0])) {
+                teleportToWorld(sender, args);
+                return true;
+            }
             Worlds.Request request = Worlds.parse(args);
             if (request.error() != null) {
                 sendError(sender, request.error());
@@ -1611,6 +1614,37 @@ public final class Commands {
             sender.sendMessage(OK + "Mundo " + request.name() + " creado (vacío). Bloque " + request.block()
                     + " en x=0, y=" + Worlds.CENTER_Y + ", z=0.");
             return true;
+        }
+
+        /**
+         * /mv tp &lt;mundo&gt;: te lleva al spawn del mundo. Si el mundo no está cargado pero existe en worlds/,
+         * lo carga primero.
+         */
+        private static void teleportToWorld(CommandSender sender, String[] args) {
+            Player player = requirePlayer(sender);
+            if (player == null) {
+                return;
+            }
+            if (args.length != 2 || !Worlds.validName(args[1])) {
+                sendError(sender, "Uso: /mv tp <mundo>");
+                return;
+            }
+            String name = args[1];
+            Server server = Server.getInstance();
+            Level level = server.getLevelByName(name);
+            if (level == null && new File(server.getDataPath(), "worlds/" + name).isDirectory()) {
+                server.loadLevel(name);
+                level = server.getLevelByName(name);
+            }
+            if (level == null) {
+                sendError(sender, "No existe el mundo " + name + " (ni cargado ni en worlds/).");
+                return;
+            }
+            if (!player.teleport(level.getSafeSpawn())) {
+                sendError(sender, "No se pudo teletransportar al mundo " + name + ".");
+                return;
+            }
+            sender.sendMessage(OK + "Teletransportado al mundo " + name + ".");
         }
     }
 
@@ -2747,6 +2781,7 @@ public final class Commands {
             sender.sendMessage("  //up [-f] [-n] <distancia> - subir (cristal bajo los pies; -n sin cristal, -f vuelo)");
             sender.sendMessage("  /mv create <nombre> void [bloque] - crear un mundo vacío con un bloque en el centro");
             sender.sendMessage("  /mv create <nombre> trapping chunk [bloque] - crear un mundo con el chunk (0, 0) lleno de bedrock hasta y=-1");
+            sender.sendMessage("  /mv tp <mundo> - ir al spawn de un mundo (lo carga si está en worlds/)");
             sender.sendMessage("  //symmetry <1|2|3|off> - simetría: 1 norte-sur, 2 este-oeste, 3 los cuatro; clic derecho fija el centro");
             sender.sendMessage("  //expand|contract <cantidad> <n|s|e|w|u|d> - agranda o reduce la selección");
             sender.sendMessage("  //shift <cantidad> <n|s|e|w|u|d> - mueve la selección sin mover bloques");

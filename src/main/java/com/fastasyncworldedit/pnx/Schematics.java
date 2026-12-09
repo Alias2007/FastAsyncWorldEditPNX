@@ -478,12 +478,7 @@ public final class Schematics {
      * de Bedrock o de Java 1.13-1.16 con sus estados (madera, color, variante).
      */
     private static Block resolveSponge(String key) {
-        String name = normalizeBlockState(key);
-        Block exact = RegionEditor.resolve(name);
-        if (exact != null) {
-            return exact;
-        }
-        String picked = LegacyNames.firstRegistered(LegacyNames.bedrockCandidates(name, LegacyNames.stateMap(key)), LegacyNames.REGISTERED);
+        String picked = LegacyNames.repairFor(normalizeBlockState(key), LegacyNames.stateMap(key));
         return picked == null ? null : RegionEditor.resolve(picked);
     }
 
@@ -544,7 +539,18 @@ public final class Schematics {
                 "163=acacia_stairs", "164=dark_oak_stairs", "165=slime_block", "166=barrier",
                 "167=iron_trapdoor", "168=prismarine", "169=sea_lantern", "170=hay_block",
                 "171=white_carpet", "172=terracotta", "173=coal_block", "174=packed_ice",
-                "175=sunflower"
+                "175=sunflower", "178=daylight_detector", "179=red_sandstone", "180=red_sandstone_stairs",
+                "181=red_sandstone", "182=red_sandstone_slab", "207=beetroots", "209=end_gateway",
+                "204=purpur_block",
+                "183=spruce_fence_gate", "184=birch_fence_gate", "185=jungle_fence_gate",
+                "186=dark_oak_fence_gate", "187=acacia_fence_gate", "188=spruce_fence", "189=birch_fence",
+                "190=jungle_fence", "191=dark_oak_fence", "192=acacia_fence", "193=spruce_door",
+                "194=birch_door", "195=jungle_door", "196=acacia_door", "197=dark_oak_door", "198=end_rod",
+                "199=chorus_plant", "200=chorus_flower", "201=purpur_block", "202=purpur_pillar",
+                "203=purpur_stairs", "205=purpur_slab", "206=end_stone_bricks", "208=dirt_path",
+                "210=command_block", "211=repeating_command_block", "212=chain_command_block",
+                "213=magma_block", "214=nether_wart_block", "215=red_nether_bricks", "216=bone_block",
+                "217=structure_void", "218=observer", "255=structure_block"
         };
         for (String entry : entries) {
             String[] pair = entry.split("=", 2);

@@ -45,7 +45,7 @@ final class Worlds {
             return new Request(null, null, false, usage);
         }
         String name = args[1];
-        if (name.isBlank() || name.contains("/") || name.contains("\\") || name.contains("..")) {
+        if (!validName(name)) {
             return new Request(null, null, false, "Nombre de mundo no válido: " + name);
         }
         boolean fullChunk = "trapping".equalsIgnoreCase(args[2]) && args.length >= 4
@@ -64,6 +64,11 @@ final class Worlds {
         }
         String block = args.length > blockAt ? args[blockAt] : (fullChunk ? FULL_CHUNK_BLOCK : DEFAULT_BLOCK);
         return new Request(name, block, fullChunk, null);
+    }
+
+    /** Nombre usable como carpeta dentro de worlds/: sin separadores de ruta ni "..". */
+    static boolean validName(String name) {
+        return name != null && !name.isBlank() && !name.contains("/") && !name.contains("\\") && !name.contains("..");
     }
 
     /**

@@ -150,8 +150,7 @@ public final class BatchJob {
         if (canonical != null) {
             return canonical;
         }
-        return LegacyNames.firstRegistered(LegacyNames.bedrockCandidates(name, originalStates(broken)),
-                LegacyNames.REGISTERED);
+        return LegacyNames.repairFor(name, originalStates(broken));
     }
 
     /** Estados originales que PNX guardó en un bloque roto ("Block" → "states"). Vacío si no hay. */
