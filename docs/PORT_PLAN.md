@@ -29,7 +29,7 @@ Dependencias relevantes del core: snakeyaml, rhino, guava, gson, fastutil, antlr
 1. Opción A o B para el núcleo.
 2. Qué comandos de FAWE quieres conservar en la primera versión (hoy solo hay pos1, pos2, set y fixblock).
 3. Si quieres conservar los tests o empezar sin ellos.
-4. Versión de PNX objetivo: hoy el plugin apunta a `master` con API `3.0.6`.
+4. Versión de PNX objetivo: hoy el plugin apunta a `master` con API `3.0.8`.
 
 ## Siguiente paso propuesto
 

@@ -1,6 +1,6 @@
 # FastAsyncWorldEdit-PNX (plugin para PowerNukkitX)
 
-Plugin inicial de edición de mundo para PowerNukkitX (rama master, API `3.0.6`).
+Plugin inicial de edición de mundo para PowerNukkitX (rama master, API `3.0.8`).
 
 ## Comandos
 
@@ -95,7 +95,7 @@ El `.jar` queda en `build/libs/FastAsyncWorldEditPNX-0.1.0.jar`.
 
 El `build.gradle.kts` usa la coordenada de API indicada por la documentación oficial de PNX:
 `org.powernukkitx:server:3.0.0-SNAPSHOT`, desde `https://repo.powernukkitx.org/releases`.
-La versión de API del servidor objetivo sigue siendo 3.0.6; esta coordenada es la publicada en la guía de desarrollo de plugins. No hace falta tener un JAR de servidor guardado localmente si el artefacto está disponible en el repositorio Maven. <https://powernukkitx.org/docs/development/basics>
+La versión de API del servidor objetivo sigue siendo 3.0.8; esta coordenada es la publicada en la guía de desarrollo de plugins. No hace falta tener un JAR de servidor guardado localmente si el artefacto está disponible en el repositorio Maven. <https://powernukkitx.org/docs/development/basics>
 
 ## Limitaciones
 

@@ -1,7 +1,7 @@
 name: FastAsyncWorldEditPNX
 main: com.fastasyncworldedit.pnx.FastAsyncWorldEditPNX
 version: "0.1.0"
-api: ["3.0.6"]
+api: ["3.0.8"]
 load: POSTWORLD
 author: Alias2007
 description: Herramientas de edición de mundo (pos1, pos2, set, fixblock) para PowerNukkitX
