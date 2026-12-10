@@ -467,6 +467,11 @@ public final class Schematics {
         };
     }
 
+    /** Bloque de un id numérico de Java pre-1.13 con su metadato, o null si no hay equivalente en PNX. */
+    static Block javaBlock(int id, int metadata) {
+        return resolveJava(id, metadata);
+    }
+
     /** Bloque de un id numérico de Java pre-1.13, o null si ningún candidato está registrado en PNX. */
     private static Block resolveJava(int id, int metadata) {
         String picked = LegacyNames.firstRegistered(LegacyNames.javaCandidates(id, metadata), LegacyNames.REGISTERED);

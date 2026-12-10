@@ -39,17 +39,22 @@ final class NbtIO {
             int second = raw.read();
             raw.reset();
             InputStream decoded = first == 0x1f && second == 0x8b ? new GZIPInputStream(raw) : raw;
-            try (DataInputStream in = new DataInputStream(decoded)) {
-                int rootType = in.readUnsignedByte();
-                if (rootType != 10) {
-                    throw new IOException("la raíz NBT no es un compound");
-                }
-                in.readUTF(); // nombre de la raíz
-                Object root = readPayload(in, rootType, 0);
-                @SuppressWarnings("unchecked")
-                Map<String, Object> compound = (Map<String, Object>) root;
-                return compound;
+            return readStream(decoded);
+        }
+    }
+
+    /** Lee un compound NBT raíz desde un stream ya descomprimido (cierra el stream). */
+    static Map<String, Object> readStream(InputStream decoded) throws IOException {
+        try (DataInputStream in = new DataInputStream(decoded)) {
+            int rootType = in.readUnsignedByte();
+            if (rootType != 10) {
+                throw new IOException("la raíz NBT no es un compound");
             }
+            in.readUTF(); // nombre de la raíz
+            Object root = readPayload(in, rootType, 0);
+            @SuppressWarnings("unchecked")
+            Map<String, Object> compound = (Map<String, Object>) root;
+            return compound;
         } catch (NegativeArraySizeException e) {
             throw new IOException("el archivo NBT contiene una longitud negativa", e);
         }

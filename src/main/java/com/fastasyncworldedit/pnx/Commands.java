@@ -1585,14 +1585,22 @@ public final class Commands {
      */
     public static final class MvCommand extends Command {
         public MvCommand() {
-            super("/mv", "Crea un mundo vacío con un bloque en el centro, o un chunk lleno; o te lleva a un mundo",
-                    "/mv create <nombre> void [bloque] | /mv create <nombre> trapping chunk [bloque] | /mv tp <mundo>");
+            super("/mv", "Crea un mundo vacío con un bloque en el centro, o un chunk lleno; carga un mundo (Bedrock o Java); o te lleva a un mundo",
+                    "/mv create <nombre> void [bloque] | /mv create <nombre> trapping chunk [bloque] | /mv load <mundo> | /mv tp <mundo>");
         }
 
         @Override
         public boolean execute(CommandSender sender, String commandLabel, String[] args) {
             if (args.length > 0 && "tp".equalsIgnoreCase(args[0])) {
                 teleportToWorld(sender, args);
+                return true;
+            }
+            if (args.length > 0 && "load".equalsIgnoreCase(args[0])) {
+                if (args.length != 2 || !Worlds.validName(args[1])) {
+                    sendError(sender, "Uso: /mv load <mundo>");
+                    return true;
+                }
+                WorldLoad.start(sender, args[1]);
                 return true;
             }
             Worlds.Request request = Worlds.parse(args);
