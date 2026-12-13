@@ -1,6 +1,6 @@
 package com.fastasyncworldedit.pnx;
 
-import org.powernukkitx.block.Block;
+import com.fastasyncworldedit.pnx.platform.*;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -29,10 +29,10 @@ final class Anvil {
 
     /** Destino de los bloques: x, z locales al chunk (0..15), y absoluta. */
     interface Sink {
-        void place(int x, int y, int z, Block block);
+        void place(int x, int y, int z, Blk block);
 
         /** Bloque que reemplaza a los que no tienen equivalente en PNX. */
-        Block fallback();
+        Blk fallback();
 
         /** Un nombre o id sin equivalente en PNX (para el informe). */
         void unknown(String key);
@@ -109,7 +109,7 @@ final class Anvil {
         if (palette.isEmpty()) {
             return;
         }
-        Block[] resolved = resolvePalette(palette, sink);
+        Blk[] resolved = resolvePalette(palette, sink);
         if (states == null) {
             // Paleta de una sola entrada: todo el bloque es esa entrada.
             fillUniform(sectionY, resolved[0], sink);
@@ -118,7 +118,7 @@ final class Anvil {
         int bits = Math.max(4, bitsFor(palette.size()));
         for (int i = 0; i < 4096; i++) {
             int index = valueAt(states, bits, i, spanning);
-            Block block = index < resolved.length ? resolved[index] : null;
+            Blk block = index < resolved.length ? resolved[index] : null;
             if (block != null) {
                 placeCell(i, sectionY, block, sink);
             }
@@ -128,7 +128,7 @@ final class Anvil {
     private static void decodeLegacy(Map<?, ?> section, byte[] blocks, Sink sink) {
         int sectionY = byteValue(section.get("Y"));
         byte[] data = section.get("Data") instanceof byte[] d ? d : null;
-        Map<Long, Block> cache = new HashMap<>();
+        Map<Long, Blk> cache = new HashMap<>();
         for (int i = 0; i < 4096 && i < blocks.length; i++) {
             int id = blocks[i] & 0xff;
             int meta = data == null || (i >> 1) >= data.length ? 0 : ((data[i >> 1] >> ((i & 1) * 4)) & 0xf);
@@ -136,7 +136,7 @@ final class Anvil {
                 continue;
             }
             long key = ((long) id << 4) | meta;
-            Block block = cache.get(key);
+            Blk block = cache.get(key);
             if (block == null && !cache.containsKey(key)) {
                 block = Schematics.javaBlock(id, meta);
                 if (block == null) {
@@ -152,8 +152,8 @@ final class Anvil {
     }
 
     /** Traduce las entradas de la paleta; null marca el aire. Los desconocidos usan el bloque de reparación. */
-    private static Block[] resolvePalette(List<?> palette, Sink sink) {
-        Block[] resolved = new Block[palette.size()];
+    private static Blk[] resolvePalette(List<?> palette, Sink sink) {
+        Blk[] resolved = new Blk[palette.size()];
         for (int p = 0; p < palette.size(); p++) {
             Map<?, ?> entry = (Map<?, ?>) palette.get(p);
             String name = entry.get("Name") instanceof String n ? n : "minecraft:air";
@@ -162,7 +162,7 @@ final class Anvil {
                 continue;
             }
             Map<String, String> properties = properties(entry.get("Properties"));
-            Block block = modernBlock(name, properties);
+            Blk block = modernBlock(name, properties);
             if (block == null) {
                 sink.unknown(name);
                 block = sink.fallback();
@@ -172,7 +172,7 @@ final class Anvil {
         return resolved;
     }
 
-    private static void fillUniform(int sectionY, Block block, Sink sink) {
+    private static void fillUniform(int sectionY, Blk block, Sink sink) {
         if (block == null) {
             return;
         }
@@ -182,7 +182,7 @@ final class Anvil {
     }
 
     /** Índice de celda dentro de la sección (orden y, z, x) a coordenadas del chunk. */
-    private static void placeCell(int index, int sectionY, Block block, Sink sink) {
+    private static void placeCell(int index, int sectionY, Blk block, Sink sink) {
         int x = index & 15;
         int z = (index >> 4) & 15;
         int y = sectionY * 16 + (index >> 8);
@@ -190,7 +190,7 @@ final class Anvil {
     }
 
     /** Bloque PNX de un nombre de Java y sus estados, o null si no tiene equivalente. */
-    static Block modernBlock(String name, Map<String, String> properties) {
+    static Blk modernBlock(String name, Map<String, String> properties) {
         String bare = name.startsWith("minecraft:") ? name : "minecraft:" + name;
         String picked = LegacyNames.repairFor(bare, properties);
         return picked == null ? null : RegionEditor.resolve(picked);

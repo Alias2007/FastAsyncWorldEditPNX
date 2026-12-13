@@ -1,8 +1,6 @@
 package com.fastasyncworldedit.pnx;
 
-import org.powernukkitx.Server;
-import org.powernukkitx.command.CommandSender;
-import org.powernukkitx.scheduler.TaskHandler;
+import com.fastasyncworldedit.pnx.platform.*;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -21,15 +19,15 @@ public final class BatchJobs {
 
     /** Estado de una operación en curso. */
     private static final class Running {
-        final CommandSender sender;
+        final Actor sender;
         final String summary;
         final BatchJob job;
         final Consumer<RegionEditor.Edit> onDone;
-        TaskHandler handler;
+        Scheduler.TaskHandle handler;
         int lastBucket;
         boolean done;
 
-        Running(CommandSender sender, String summary, BatchJob job, Consumer<RegionEditor.Edit> onDone) {
+        Running(Actor sender, String summary, BatchJob job, Consumer<RegionEditor.Edit> onDone) {
             this.sender = sender;
             this.summary = summary;
             this.job = job;
@@ -47,14 +45,14 @@ public final class BatchJobs {
      * @param summary descripción que se muestra al terminar, por ejemplo "bloques cambiados a stone"
      * @param onDone  recibe la operación al terminar (completa, cancelada o con error) para guardarla
      */
-    public static void start(String player, CommandSender sender, String summary, BatchJob job,
+    public static void start(String player, Actor sender, String summary, BatchJob job,
             Consumer<RegionEditor.Edit> onDone) {
         Running run = new Running(sender, summary, job, onDone);
         RUNNING.put(player, run);
         say(sender, Commands.OK + "Operación por lotes iniciada: " + summary + " (" + fmt(job.total())
                 + " posiciones). Usa //cancel para detenerla.");
         try {
-            run.handler = Server.getInstance().getScheduler().scheduleRepeatingTask(() -> tick(player, run), 1, false);
+            run.handler = Platform.host().scheduler().repeat(() -> tick(player, run));
         } catch (RuntimeException e) {
             RUNNING.remove(player, run);
             throw e;
@@ -151,9 +149,9 @@ public final class BatchJobs {
     }
 
     /** El remitente puede haberse desconectado: un mensaje que no se entrega no detiene la operación. */
-    private static void say(CommandSender sender, String message) {
+    private static void say(Actor sender, String message) {
         try {
-            sender.sendMessage(message);
+            sender.send(message);
         } catch (RuntimeException ignored) {
             // Nada que hacer: la operación sigue o termina igualmente.
         }

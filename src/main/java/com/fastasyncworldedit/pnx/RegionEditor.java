@@ -1,10 +1,7 @@
 package com.fastasyncworldedit.pnx;
 
 import com.fastasyncworldedit.pnx.Selections.Region;
-import org.powernukkitx.block.Block;
-import org.powernukkitx.block.BlockUnknown;
-import org.powernukkitx.level.Level;
-import org.powernukkitx.registry.Registries;
+import com.fastasyncworldedit.pnx.platform.*;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -41,7 +38,7 @@ public final class RegionEditor {
     }
 
     /** Un bloque cambiado y su contenido anterior (null si no se pudo leer). */
-    public record Change(int x, int y, int z, Block before) {
+    public record Change(int x, int y, int z, Blk before) {
     }
 
     /** Resultado de una operación: nivel, volumen revisado y cambios hechos. */
@@ -49,8 +46,8 @@ public final class RegionEditor {
      * Resultado de una operación: {@code scanned} posiciones revisadas, {@code changes} cambios deshacibles y
      * {@code failed} posiciones que no se pudieron escribir (fuera de la altura del mundo o con error).
      */
-    public record Edit(Level level, long scanned, ChangeLog changes, long failed) {
-        public Edit(Level level, long scanned, ChangeLog changes) {
+    public record Edit(World level, long scanned, ChangeLog changes, long failed) {
+        public Edit(World level, long scanned, ChangeLog changes) {
             this(level, scanned, changes, 0L);
         }
 
@@ -64,23 +61,22 @@ public final class RegionEditor {
      *
      * @return el bloque, o null si el id no existe en el registro de PNX
      */
-    public static Block resolve(String input) {
+    public static Blk resolve(String input) {
         String canonical = canonicalId(input);
         if (canonical == null) {
             return null;
         }
-        return Block.get(canonical);
+        return Platform.host().blocks().get(canonical);
     }
 
     /** @return el id canónico registrado en PNX, o null si no existe. */
     public static String canonicalId(String input) {
-        String id = input.contains(":") ? input : "minecraft:" + input;
-        return Registries.BLOCK.getKeySet().contains(id) ? id : null;
+        return Platform.host().blocks().canonicalId(input);
     }
 
-    public static Edit fill(Region region, Block template) {
+    public static Edit fill(Region region, Blk template) {
         checkVolume(region);
-        Level level = region.level();
+        World level = region.level();
         ChangeLog log = new ChangeLog();
         for (int x = region.minX(); x <= region.maxX(); x++) {
             for (int y = region.minY(); y <= region.maxY(); y++) {
@@ -96,7 +92,7 @@ public final class RegionEditor {
      * Reemplaza los bloques cuyo id no está registrado en PNX, o que se leen como BlockUnknown
      * o lanzan excepción al leerlos.
      */
-    public static Edit fixBroken(Region region, Block explicit, Block fallback, boolean treeOnly) {
+    public static Edit fixBroken(Region region, Blk explicit, Blk fallback, boolean treeOnly) {
         checkVolume(region);
         return runSync(BatchJob.fixBroken(region, explicit, fallback, treeOnly));
     }
@@ -104,7 +100,7 @@ public final class RegionEditor {
     /** Reemplaza las celdas que cumplen la máscara por un bloque elegido del patrón. */
     public static Edit replaceWith(Region region, Replace.Mask mask, Replace.BlockPattern pattern) {
         checkVolume(region);
-        Level level = region.level();
+        World level = region.level();
         ChangeLog log = new ChangeLog();
         for (int x = region.minX(); x <= region.maxX(); x++) {
             for (int y = region.minY(); y <= region.maxY(); y++) {
@@ -119,9 +115,9 @@ public final class RegionEditor {
     }
 
     /** Pone bloques en las caras laterales de la región (todas las alturas), sin tocar suelo ni techo. */
-    public static Edit walls(Region region, Block template) {
+    public static Edit walls(Region region, Blk template) {
         checkVolume(region);
-        Level level = region.level();
+        World level = region.level();
         ChangeLog log = new ChangeLog();
         for (int x = region.minX(); x <= region.maxX(); x++) {
             for (int y = region.minY(); y <= region.maxY(); y++) {
@@ -137,9 +133,9 @@ public final class RegionEditor {
     }
 
     /** Pone bloques en todas las caras de la región: laterales, techo y suelo. */
-    public static Edit faces(Region region, Block template) {
+    public static Edit faces(Region region, Blk template) {
         checkVolume(region);
-        Level level = region.level();
+        World level = region.level();
         ChangeLog log = new ChangeLog();
         for (int x = region.minX(); x <= region.maxX(); x++) {
             for (int y = region.minY(); y <= region.maxY(); y++) {
@@ -191,7 +187,7 @@ public final class RegionEditor {
      *
      * @throws IllegalArgumentException si el cubo es demasiado grande
      */
-    public static Edit snow(Level level, int cx, int cy, int cz, int radius, Block snowLayer) {
+    public static Edit snow(World level, int cx, int cy, int cz, int radius, Blk snowLayer) {
         long volume = (long) (2 * radius + 1) * (2 * radius + 1) * (2 * radius + 1);
         if (volume > MAX_VOLUME) {
             throw new IllegalArgumentException("El cubo es demasiado grande (máximo " + MAX_VOLUME + " bloques).");
@@ -200,11 +196,11 @@ public final class RegionEditor {
         for (int x = cx - radius; x <= cx + radius; x++) {
             for (int z = cz - radius; z <= cz + radius; z++) {
                 for (int y = cy + radius; y >= cy - radius; y--) {
-                    Block block = read(level, x, y, z);
+                    Blk block = read(level, x, y, z);
                     if (block == null || isAir(block)) {
                         continue;
                     }
-                    String id = block.getId();
+                    String id = block.id();
                     boolean liquid = id.contains("water") || id.contains("lava");
                     if (!liquid) {
                         place(level, log, x, y + 1, z, snowLayer);
@@ -221,24 +217,24 @@ public final class RegionEditor {
      * {@code iterations} pasadas. Las columnas que suben reciben el bloque superior que tenían, o {@code fill}
      * si no tenían ninguno; las que bajan se vacían con {@code air}.
      */
-    public static Edit smooth(Region region, int iterations, Block fill, Block air) {
+    public static Edit smooth(Region region, int iterations, Blk fill, Blk air) {
         checkVolume(region);
-        Level level = region.level();
+        World level = region.level();
         int sx = region.maxX() - region.minX() + 1;
         int sz = region.maxZ() - region.minZ() + 1;
         int minY = region.minY();
         int maxY = region.maxY();
 
         int[][] original = new int[sx][sz];
-        Block[][] topBlock = new Block[sx][sz];
+        Blk[][] topBlock = new Blk[sx][sz];
         for (int x = 0; x < sx; x++) {
             for (int z = 0; z < sz; z++) {
                 int height = minY - 1;
                 for (int y = maxY; y >= minY; y--) {
-                    Block b = read(level, region.minX() + x, y, region.minZ() + z);
+                    Blk b = read(level, region.minX() + x, y, region.minZ() + z);
                     if (b != null && !isAir(b)) {
                         height = y;
-                        topBlock[x][z] = b.clone();
+                        topBlock[x][z] = b;
                         break;
                     }
                 }
@@ -281,7 +277,7 @@ public final class RegionEditor {
                 int old = original[x][z];
                 int nh = heights[x][z];
                 if (nh > old) {
-                    Block surface = topBlock[x][z] != null ? topBlock[x][z] : fill;
+                    Blk surface = topBlock[x][z] != null ? topBlock[x][z] : fill;
                     for (int y = old + 1; y <= nh; y++) {
                         place(level, log, wx, y, wz, surface);
                     }
@@ -301,7 +297,7 @@ public final class RegionEditor {
      *
      * @throws IllegalArgumentException si la pirámide es demasiado grande
      */
-    public static Edit pyramid(Level level, int cx, int cy, int cz, int size, Block template) {
+    public static Edit pyramid(World level, int cx, int cy, int cz, int size, Blk template) {
         long volume = 0;
         for (int layer = 0; layer < size; layer++) {
             long side = 2L * (size - layer) - 1;
@@ -328,7 +324,7 @@ public final class RegionEditor {
      *
      * @throws IllegalArgumentException si el cono es demasiado grande
      */
-    public static Edit cone(Level level, int cx, int cy, int cz, int radius, int height, Block template) {
+    public static Edit cone(World level, int cx, int cy, int cz, int radius, int height, Blk template) {
         long volume = (long) (2 * radius + 1) * (2 * radius + 1) * height;
         if (volume > MAX_VOLUME) {
             throw new IllegalArgumentException("El cono es demasiado grande (máximo " + MAX_VOLUME + " bloques).");
@@ -354,8 +350,8 @@ public final class RegionEditor {
      *
      * @throws IllegalArgumentException si la forma es demasiado grande
      */
-    public static Edit hollowShape(Level level, int cx, int cy, int cz, Brush.Shape shape, int radius,
-            Block template) {
+    public static Edit hollowShape(World level, int cx, int cy, int cz, Brush.Shape shape, int radius,
+            Blk template) {
         long volume = (long) (2 * radius + 1) * (2 * radius + 1) * (2 * radius + 1);
         if (volume > MAX_VOLUME) {
             throw new IllegalArgumentException("La forma es demasiado grande (máximo " + MAX_VOLUME + " bloques).");
@@ -378,9 +374,9 @@ public final class RegionEditor {
      * Contorno de aristas de la región: pone bloques donde al menos dos coordenadas están en el borde. Así quedan
      * los 12 bordes de la caja y sus 8 esquinas, sin tocar las caras.
      */
-    public static Edit outline(Region region, Block template) {
+    public static Edit outline(Region region, Blk template) {
         checkVolume(region);
-        Level level = region.level();
+        World level = region.level();
         ChangeLog log = new ChangeLog();
         for (int x = region.minX(); x <= region.maxX(); x++) {
             for (int y = region.minY(); y <= region.maxY(); y++) {
@@ -403,7 +399,7 @@ public final class RegionEditor {
      *
      * @throws IllegalArgumentException si el toro es demasiado grande
      */
-    public static Edit torus(Level level, int cx, int cy, int cz, int majorR, int minorR, Block template) {
+    public static Edit torus(World level, int cx, int cy, int cz, int majorR, int minorR, Blk template) {
         int reach = majorR + minorR;
         long volume = (long) (2 * reach + 1) * (2 * reach + 1) * (2 * minorR + 1);
         if (volume > MAX_VOLUME) {
@@ -434,7 +430,7 @@ public final class RegionEditor {
     }
 
     /** Cubo sólido de lado 2r+1 centrado en (cx, cy, cz). */
-    public static Edit cube(Level level, int cx, int cy, int cz, int radius, Block template) {
+    public static Edit cube(World level, int cx, int cy, int cz, int radius, Blk template) {
         long volume = checkedCubeVolume(radius, "El cubo");
         ChangeLog log = new ChangeLog();
         for (int dx = -radius; dx <= radius; dx++) {
@@ -448,7 +444,7 @@ public final class RegionEditor {
     }
 
     /** Cubo hueco: solo la cáscara exterior del cubo de radio r. */
-    public static Edit hollowCube(Level level, int cx, int cy, int cz, int radius, Block template) {
+    public static Edit hollowCube(World level, int cx, int cy, int cz, int radius, Blk template) {
         long volume = checkedCubeVolume(radius, "El cubo");
         ChangeLog log = new ChangeLog();
         for (int dx = -radius; dx <= radius; dx++) {
@@ -464,7 +460,7 @@ public final class RegionEditor {
     }
 
     /** Media esfera sólida por encima de (cx, cy, cz): la mitad con dy >= 0. */
-    public static Edit dome(Level level, int cx, int cy, int cz, int radius, Block template) {
+    public static Edit dome(World level, int cx, int cy, int cz, int radius, Blk template) {
         long volume = checkedCubeVolume(radius, "La cúpula");
         ChangeLog log = new ChangeLog();
         for (int dx = -radius; dx <= radius; dx++) {
@@ -480,7 +476,7 @@ public final class RegionEditor {
     }
 
     /** Anillo plano en la capa cy: entre radio r y radio r - grosor. */
-    public static Edit ring(Level level, int cx, int cy, int cz, int radius, int thickness, Block template) {
+    public static Edit ring(World level, int cx, int cy, int cz, int radius, int thickness, Blk template) {
         long volume = checkedCubeVolume(radius, "El anillo");
         int inner = (radius - thickness) * (radius - thickness);
         ChangeLog log = new ChangeLog();
@@ -496,7 +492,7 @@ public final class RegionEditor {
     }
 
     /** Pirámide hueca: solo el perímetro de cada capa, sin base ni relleno. */
-    public static Edit hollowPyramid(Level level, int cx, int cy, int cz, int size, Block template) {
+    public static Edit hollowPyramid(World level, int cx, int cy, int cz, int size, Blk template) {
         long volume = 0;
         for (int layer = 0; layer < size; layer++) {
             long side = 2L * (size - layer) - 1;
@@ -520,7 +516,7 @@ public final class RegionEditor {
     }
 
     /** Dibuja una línea de bloques entre dos puntos. */
-    public static Edit line(Level level, int x1, int y1, int z1, int x2, int y2, int z2, Block template) {
+    public static Edit line(World level, int x1, int y1, int z1, int x2, int y2, int z2, Blk template) {
         List<int[]> points = linePoints(x1, y1, z1, x2, y2, z2);
         ChangeLog log = new ChangeLog();
         for (int[] p : points) {
@@ -530,9 +526,9 @@ public final class RegionEditor {
     }
 
     /** Vacía el interior de la región y deja solo la capa exterior. */
-    public static Edit hollow(Region region, Block air) {
+    public static Edit hollow(Region region, Blk air) {
         checkVolume(region);
-        Level level = region.level();
+        World level = region.level();
         ChangeLog log = new ChangeLog();
         for (int x = region.minX(); x <= region.maxX(); x++) {
             for (int y = region.minY(); y <= region.maxY(); y++) {
@@ -552,7 +548,7 @@ public final class RegionEditor {
     /** Refleja la región en el eje indicado ('x', 'y' o 'z'). Las celdas ilegibles no se tocan. */
     public static Edit flip(Region region, char axis) {
         checkVolume(region);
-        Level level = region.level();
+        World level = region.level();
         Clipboard.Clip snapshot = Clipboard.copy(region, region.minX(), region.minY(), region.minZ());
         int sx = snapshot.sizeX();
         int sy = snapshot.sizeY();
@@ -564,7 +560,7 @@ public final class RegionEditor {
                     int fx = axis == 'x' ? sx - 1 - x : x;
                     int fy = axis == 'y' ? sy - 1 - y : y;
                     int fz = axis == 'z' ? sz - 1 - z : z;
-                    Block b = snapshot.blockAt((fx * sy + fy) * sz + fz);
+                    Blk b = snapshot.blockAt((fx * sy + fy) * sz + fz);
                     if (b == null) {
                         continue;
                     }
@@ -581,13 +577,13 @@ public final class RegionEditor {
     /** Cuenta los bloques con id canónico {@code id} dentro de la región. */
     public static long count(Region region, String id) {
         checkVolume(region);
-        Level level = region.level();
+        World level = region.level();
         long total = 0;
         for (int x = region.minX(); x <= region.maxX(); x++) {
             for (int y = region.minY(); y <= region.maxY(); y++) {
                 for (int z = region.minZ(); z <= region.maxZ(); z++) {
-                    Block current = read(level, x, y, z);
-                    if (current != null && !(current instanceof BlockUnknown) && id.equals(current.getId())) {
+                    Blk current = read(level, x, y, z);
+                    if (current != null && !current.unknown() && id.equals(current.id())) {
                         total++;
                     }
                 }
@@ -601,15 +597,15 @@ public final class RegionEditor {
      * los 3 bloques de debajo {@code layer}, y lo que queda debajo {@code deep}. Solo cambia lo que está
      * a la altura de la superficie o por debajo, dentro de la región.
      */
-    public static Edit naturalize(Region region, Block top, Block layer, Block deep) {
+    public static Edit naturalize(Region region, Blk top, Blk layer, Blk deep) {
         checkVolume(region);
-        Level level = region.level();
+        World level = region.level();
         ChangeLog log = new ChangeLog();
         for (int x = region.minX(); x <= region.maxX(); x++) {
             for (int z = region.minZ(); z <= region.maxZ(); z++) {
                 int surface = Integer.MIN_VALUE;
                 for (int y = region.maxY(); y >= region.minY(); y--) {
-                    Block b = read(level, x, y, z);
+                    Blk b = read(level, x, y, z);
                     if (b != null && !isAir(b)) {
                         surface = y;
                         break;
@@ -619,7 +615,7 @@ public final class RegionEditor {
                     continue;
                 }
                 for (int y = region.minY(); y <= surface; y++) {
-                    Block template = y == surface ? top : (y >= surface - 3 ? layer : deep);
+                    Blk template = y == surface ? top : (y >= surface - 3 ? layer : deep);
                     place(level, log, x, y, z, template);
                 }
             }
@@ -632,7 +628,7 @@ public final class RegionEditor {
      * (cx, cy, cz). En cada columna baja desde cy hasta {@code depth} bloques, y se detiene al
      * encontrar un bloque sólido.
      */
-    public static Edit fillHoles(Level level, int cx, int cy, int cz, int radius, int depth, Block template) {
+    public static Edit fillHoles(World level, int cx, int cy, int cz, int radius, int depth, Blk template) {
         long side = 2L * radius + 1;
         if (side * side * depth > MAX_VOLUME) {
             throw new IllegalArgumentException("El relleno supera el máximo de " + MAX_VOLUME + " bloques.");
@@ -645,7 +641,7 @@ public final class RegionEditor {
                 }
                 for (int i = 0; i < depth; i++) {
                     int y = cy - i;
-                    Block b = read(level, cx + dx, y, cz + dz);
+                    Blk b = read(level, cx + dx, y, cz + dz);
                     if (b == null || !isAir(b)) {
                         break;
                     }
@@ -657,18 +653,18 @@ public final class RegionEditor {
     }
 
     /** Convierte en {@code grass} la tierra que tiene aire encima, dentro de la región. */
-    public static Edit green(Region region, Block grass, Block dirt) {
+    public static Edit green(Region region, Blk grass, Blk dirt) {
         checkVolume(region);
-        Level level = region.level();
+        World level = region.level();
         ChangeLog log = new ChangeLog();
         for (int x = region.minX(); x <= region.maxX(); x++) {
             for (int y = region.minY(); y <= region.maxY(); y++) {
                 for (int z = region.minZ(); z <= region.maxZ(); z++) {
-                    Block here = read(level, x, y, z);
-                    if (here == null || !dirt.getId().equals(here.getId())) {
+                    Blk here = read(level, x, y, z);
+                    if (here == null || !dirt.id().equals(here.id())) {
                         continue;
                     }
-                    Block above = read(level, x, y + 1, z);
+                    Blk above = read(level, x, y + 1, z);
                     if (above != null && isAir(above)) {
                         place(level, log, x, y, z, grass);
                     }
@@ -684,13 +680,13 @@ public final class RegionEditor {
      */
     public static java.util.LinkedHashMap<String, Long> distribution(Region region) {
         checkVolume(region);
-        Level level = region.level();
+        World level = region.level();
         java.util.Map<String, Long> counts = new java.util.HashMap<>();
         for (int x = region.minX(); x <= region.maxX(); x++) {
             for (int y = region.minY(); y <= region.maxY(); y++) {
                 for (int z = region.minZ(); z <= region.maxZ(); z++) {
-                    Block b = read(level, x, y, z);
-                    String key = b == null || b instanceof BlockUnknown ? "(ilegible)" : b.getId();
+                    Blk b = read(level, x, y, z);
+                    String key = b == null || b.unknown() ? "(ilegible)" : b.id();
                     counts.merge(key, 1L, Long::sum);
                 }
             }
@@ -704,14 +700,14 @@ public final class RegionEditor {
     }
 
     /** Borra {@code layers} capas de bloques justo encima de la región (solo sus columnas). */
-    public static Edit removeAbove(Region region, int layers, Block air) {
+    public static Edit removeAbove(Region region, int layers, Blk air) {
         Region target = new Region(region.level(), region.minX(), region.maxY() + 1, region.minZ(),
                 region.maxX(), region.maxY() + layers, region.maxZ());
         return fill(target, air);
     }
 
     /** Borra {@code layers} capas de bloques justo debajo de la región (solo sus columnas). */
-    public static Edit removeBelow(Region region, int layers, Block air) {
+    public static Edit removeBelow(Region region, int layers, Blk air) {
         Region target = new Region(region.level(), region.minX(), region.minY() - layers, region.minZ(),
                 region.maxX(), region.minY() - 1, region.maxZ());
         return fill(target, air);
@@ -737,7 +733,7 @@ public final class RegionEditor {
     }
 
     /** Mueve el contenido de la región {@code (dx, dy, dz)} bloques y deja {@code air} donde estaba. */
-    public static Edit move(Region region, int dx, int dy, int dz, Block air) {
+    public static Edit move(Region region, int dx, int dy, int dz, Blk air) {
         checkVolume(region);
         Clipboard.Clip clip = Clipboard.copy(region, region.minX(), region.minY(), region.minZ());
         Edit cleared = fill(region, air);
@@ -768,18 +764,18 @@ public final class RegionEditor {
     }
 
     /** Pone {@code block} encima del bloque no-aire más alto de cada columna, si el hueco está libre. */
-    public static Edit overlay(Region region, Block block) {
+    public static Edit overlay(Region region, Blk block) {
         checkVolume(region);
-        Level level = region.level();
+        World level = region.level();
         ChangeLog log = new ChangeLog();
         for (int x = region.minX(); x <= region.maxX(); x++) {
             for (int z = region.minZ(); z <= region.maxZ(); z++) {
                 for (int y = region.maxY(); y >= region.minY(); y--) {
-                    Block top = read(level, x, y, z);
+                    Blk top = read(level, x, y, z);
                     if (top == null || isAir(top)) {
                         continue;
                     }
-                    Block above = read(level, x, y + 1, z);
+                    Blk above = read(level, x, y + 1, z);
                     if (above != null && isAir(above)) {
                         place(level, log, x, y + 1, z, block);
                     }
@@ -790,13 +786,13 @@ public final class RegionEditor {
         return new Edit(level, region.volume(), log);
     }
 
-    private static boolean isAir(Block block) {
-        return RegionEditor.AIR.equals(block.getId());
+    private static boolean isAir(Blk block) {
+        return RegionEditor.AIR.equals(block.id());
     }
 
-    private static Block read(Level level, int x, int y, int z) {
+    private static Blk read(World level, int x, int y, int z) {
         try {
-            return level.getBlock(x, y, z);
+            return level.block(x, y, z);
         } catch (RuntimeException e) {
             return null;
         }
@@ -808,12 +804,12 @@ public final class RegionEditor {
      */
     public static Map<String, Long> scanBroken(Region region) {
         checkVolume(region);
-        Level level = region.level();
+        World level = region.level();
         Map<String, Long> counts = new HashMap<>();
         for (int x = region.minX(); x <= region.maxX(); x++) {
             for (int y = region.minY(); y <= region.maxY(); y++) {
                 for (int z = region.minZ(); z <= region.maxZ(); z++) {
-                    Block block = read(level, x, y, z);
+                    Blk block = read(level, x, y, z);
                     if (!isBroken(block)) {
                         continue;
                     }
@@ -825,18 +821,18 @@ public final class RegionEditor {
         return counts;
     }
 
-    static boolean isBroken(Block block) {
-        if (block == null || block instanceof BlockUnknown) {
+    static boolean isBroken(Blk block) {
+        if (block == null || block.unknown()) {
             return true;
         }
         try {
-            return !Registries.BLOCK.getKeySet().contains(block.getId());
+            return !Platform.host().blocks().registered(block.id());
         } catch (RuntimeException e) {
             return true;
         }
     }
 
-    private static void place(Level level, ChangeLog log, int x, int y, int z, Block template) {
+    private static void place(World level, ChangeLog log, int x, int y, int z, Blk template) {
         Change c = placeAt(level, x, y, z, template);
         if (c != null) {
             log.add(c);
@@ -848,7 +844,7 @@ public final class RegionEditor {
      *
      * @return el cambio, o null si no se pudo escribir
      */
-    public static Change placeAt(Level level, int x, int y, int z, Block template) {
+    public static Change placeAt(World level, int x, int y, int z, Blk template) {
         return placeAt(level, x, y, z, template, null);
     }
 
@@ -856,17 +852,17 @@ public final class RegionEditor {
      * Igual que {@link #placeAt(Level, int, int, int, Block)}, pero cuenta en {@code failed[0]} las posiciones que
      * no se pudieron escribir (fuera de la altura del mundo o con error). {@code failed} puede ser null.
      */
-    static Change placeAt(Level level, int x, int y, int z, Block template, long[] failed) {
-        if (!level.isYInRange(y)) {
+    static Change placeAt(World level, int x, int y, int z, Blk template, long[] failed) {
+        if (!level.inYRange(y)) {
             countFailure(failed);
             return null;
         }
         try {
-            Block before = read(level, x, y, z);
-            Block snapshot = before == null ? null : before.clone();
+            Blk before = read(level, x, y, z);
+            Blk snapshot = before == null ? null : before;
             // direct=false: el cambio se envía agrupado al final del tick (por chunk). Con direct=true
             // se mandaba un paquete por bloque, y un pegado grande saturaba al cliente.
-            if (level.setBlock(x, y, z, template.clone(), false, false)) {
+            if (level.setBlock(x, y, z, template)) {
                 return new Change(x, y, z, snapshot);
             }
         } catch (RuntimeException ignored) {
@@ -885,16 +881,16 @@ public final class RegionEditor {
      * Genera o carga el chunk que contiene (x, z) antes de escribir en él. Si el chunk solo existe como vacío,
      * el generador de terreno lo rellenaría después y borraría lo que ya se pegó.
      */
-    static void prepareChunk(Level level, int chunkX, int chunkZ) {
+    static void prepareChunk(World level, int chunkX, int chunkZ) {
         try {
-            level.getOrGenerateChunk(chunkX, chunkZ);
+            level.prepareChunk(chunkX, chunkZ);
         } catch (RuntimeException ignored) {
             // Si el chunk no se puede generar, la escritura sigue y los bloques que no entren se cuentan como fallidos.
         }
     }
 
     /** Coloca un bloque en una sola posición (por ejemplo, la plataforma de //up) como edición deshacible. */
-    public static Edit platformAt(Level level, int x, int y, int z, Block template) {
+    public static Edit platformAt(World level, int x, int y, int z, Blk template) {
         ChangeLog log = new ChangeLog();
         place(level, log, x, y, z, template);
         return new Edit(level, 1, log);

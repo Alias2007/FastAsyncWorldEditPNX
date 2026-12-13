@@ -1,9 +1,7 @@
 package com.fastasyncworldedit.pnx;
 
 import com.fastasyncworldedit.pnx.Selections.Region;
-import org.powernukkitx.block.Block;
-import org.powernukkitx.block.BlockState;
-import org.powernukkitx.level.Level;
+import com.fastasyncworldedit.pnx.platform.*;
 
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -22,12 +20,12 @@ public final class BatchJob {
     public static final long TICK_BUDGET_NANOS = 20_000_000L;
 
     /** Un bloque deseado en una posición. Si {@code block} es null, esa posición no se toca. */
-    public record Target(int x, int y, int z, Block block) {
+    public record Target(int x, int y, int z, Blk block) {
     }
 
     /** Regla de una caja: el bloque que debe quedar en la posición, o null para no tocarla. */
     public interface Rule {
-        Block at(Level level, int x, int y, int z);
+        Blk at(World level, int x, int y, int z);
     }
 
     /** Origen de las posiciones que procesa el trabajo. */
@@ -46,7 +44,7 @@ public final class BatchJob {
         }
     }
 
-    private final Level level;
+    private final World level;
     private final Source source;
     private final ChangeLog log;
     private final long total;
@@ -58,7 +56,7 @@ public final class BatchJob {
     private boolean cancelled;
     private RuntimeException error;
 
-    public BatchJob(Level level, Source source) {
+    public BatchJob(World level, Source source) {
         this.level = level;
         this.source = source;
         this.log = new ChangeLog(source.uniquePositions());
@@ -66,7 +64,7 @@ public final class BatchJob {
     }
 
     /** Rellena la región con un bloque. */
-    public static BatchJob fill(Region region, Block template) {
+    public static BatchJob fill(Region region, Blk template) {
         return box(region, (level, x, y, z) -> template);
     }
 
@@ -76,13 +74,13 @@ public final class BatchJob {
     }
 
     /** Paredes laterales de la región, en todas las alturas. */
-    public static BatchJob walls(Region region, Block template) {
+    public static BatchJob walls(Region region, Blk template) {
         return box(region, (level, x, y, z) -> (x == region.minX() || x == region.maxX()
                 || z == region.minZ() || z == region.maxZ()) ? template : null);
     }
 
     /** Todas las caras de la región: laterales, techo y suelo. */
-    public static BatchJob faces(Region region, Block template) {
+    public static BatchJob faces(Region region, Blk template) {
         return box(region, (level, x, y, z) -> (x == region.minX() || x == region.maxX()
                 || y == region.minY() || y == region.maxY()
                 || z == region.minZ() || z == region.maxZ()) ? template : null);
@@ -98,9 +96,9 @@ public final class BatchJob {
      * @param fallback bloque que se usa si no hay original ni vecinos válidos y no se eligió uno
      * @param treeOnly solo los bloques pegados a un tronco, madera u hoja conocidos (se reconocen por sus vecinos)
      */
-    public static BatchJob fixBroken(Region region, Block explicit, Block fallback, boolean treeOnly) {
+    public static BatchJob fixBroken(Region region, Blk explicit, Blk fallback, boolean treeOnly) {
         return box(region, (level, x, y, z) -> {
-            Block broken = read(level, x, y, z);
+            Blk broken = read(level, x, y, z);
             if (!RegionEditor.isBroken(broken)) {
                 return null;
             }
@@ -110,11 +108,11 @@ public final class BatchJob {
             if (explicit != null) {
                 return explicit;
             }
-            Block original = originalBlock(broken);
+            Blk original = originalBlock(broken);
             if (original != null) {
                 return original;
             }
-            Block neighbour = dominantNeighbour(level, x, y, z);
+            Blk neighbour = dominantNeighbour(level, x, y, z);
             return neighbour != null ? neighbour : fallback;
         });
     }
@@ -123,13 +121,13 @@ public final class BatchJob {
      * Bloque con el que se repara un bloque roto, o null si no hay ninguno. Se usa el estado por defecto del bloque
      * elegido, porque PNX no ofrece buscar el estado exacto (orientación, variante) a partir de su hash.
      */
-    static Block originalBlock(Block broken) {
+    static Blk originalBlock(Blk broken) {
         String repair = repairName(broken);
         if (repair == null) {
             return null;
         }
         try {
-            return Block.get(repair);
+            return Platform.host().blocks().get(repair);
         } catch (RuntimeException e) {
             return null;
         }
@@ -141,7 +139,7 @@ public final class BatchJob {
      *
      * @return el id registrado, o null si ningún candidato existe en PNX
      */
-    static String repairName(Block broken) {
+    static String repairName(Blk broken) {
         String name = originalName(broken);
         if (name == null) {
             return null;
@@ -153,95 +151,28 @@ public final class BatchJob {
         return LegacyNames.repairFor(name, originalStates(broken));
     }
 
-    /** Estados originales que PNX guardó en un bloque roto ("Block" → "states"). Vacío si no hay. */
-    static Map<String, String> originalStates(Block broken) {
-        if (broken == null || GET_TAG == null || GET_COMPOUND == null) {
-            return Map.of();
-        }
-        try {
-            BlockState state = broken.getBlockState();
-            if (state == null) {
-                return Map.of();
-            }
-            Object inner = GET_COMPOUND.invoke(GET_TAG.invoke(state), "Block");
-            Object states = GET_COMPOUND.invoke(inner, "states");
-            if (!(states instanceof Map<?, ?> map)) {
-                return Map.of();
-            }
-            Map<String, String> out = new LinkedHashMap<>();
-            for (Map.Entry<?, ?> entry : map.entrySet()) {
-                out.put(String.valueOf(entry.getKey()), String.valueOf(entry.getValue()));
-            }
-            return out;
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            return Map.of();
-        }
+    /** Estados originales del bloque roto, como texto. Vacío si no hay. */
+    static Map<String, String> originalStates(Blk broken) {
+        return broken == null ? Map.of() : broken.states();
     }
 
-    /**
-     * Nombre original que PNX guardó en un bloque roto (por ejemplo "minecraft:grass_path"), tal como viene del
-     * mundo, aunque no esté registrado. Devuelve null si el bloque no tiene nombre guardado.
-     */
-    static String originalName(Block broken) {
-        if (broken == null || GET_TAG == null) {
-            return null;
-        }
-        try {
-            BlockState state = broken.getBlockState();
-            if (state == null) {
-                return null;
-            }
-            Object tag = GET_TAG.invoke(state);
-            Object inner = GET_COMPOUND.invoke(tag, "Block");
-            Object name = GET_STRING.invoke(inner, "name");
-            if (!(name instanceof String) || ((String) name).isEmpty()) {
-                return null;
-            }
-            return (String) name;
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            return null;
-        }
-    }
-
-    /*
-     * NbtMap (org.cloudburstmc.nbt) no está en el classpath de compilación del plugin, así que sus métodos se
-     * buscan por reflexión. Si alguno no existe, GET_TAG queda null y originalBlock devuelve null.
-     */
-    private static final java.lang.reflect.Method GET_TAG;
-    private static final java.lang.reflect.Method GET_COMPOUND;
-    private static final java.lang.reflect.Method GET_STRING;
-
-    static {
-        java.lang.reflect.Method tag = null;
-        java.lang.reflect.Method compound = null;
-        java.lang.reflect.Method string = null;
-        try {
-            Class<?> nbt = Class.forName("org.cloudburstmc.nbt.NbtMap");
-            tag = BlockState.class.getMethod("getBlockStateTag");
-            compound = nbt.getMethod("getCompound", String.class);
-            string = nbt.getMethod("getString", String.class);
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            tag = null;
-            compound = null;
-            string = null;
-        }
-        GET_TAG = tag;
-        GET_COMPOUND = compound;
-        GET_STRING = string;
+    /** Nombre original del bloque roto (p. ej. "minecraft:grass_path"), tal como lo guardó el mundo. */
+    static String originalName(Blk broken) {
+        return broken == null ? null : broken.id();
     }
 
     /** El bloque válido que más se repite entre las seis caras. Aire y bloques rotos no cuentan. */
-    static Block dominantNeighbour(Level level, int x, int y, int z) {
+    static Blk dominantNeighbour(World level, int x, int y, int z) {
         int[][] faces = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
         java.util.Map<String, Integer> counts = new java.util.HashMap<>();
-        Block best = null;
+        Blk best = null;
         int bestCount = 0;
         for (int[] f : faces) {
-            Block b = read(level, x + f[0], y + f[1], z + f[2]);
-            if (b == null || RegionEditor.isBroken(b) || RegionEditor.AIR.equals(b.getId())) {
+            Blk b = read(level, x + f[0], y + f[1], z + f[2]);
+            if (b == null || RegionEditor.isBroken(b) || RegionEditor.AIR.equals(b.id())) {
                 continue;
             }
-            int count = counts.merge(b.getId(), 1, Integer::sum);
+            int count = counts.merge(b.id(), 1, Integer::sum);
             if (count > bestCount) {
                 bestCount = count;
                 best = b;
@@ -251,17 +182,17 @@ public final class BatchJob {
     }
 
     /** true si alguna cara del bloque es un tronco, madera u hoja conocidos. */
-    static boolean touchesTree(Level level, int x, int y, int z) {
+    static boolean touchesTree(World level, int x, int y, int z) {
         return isTree(read(level, x + 1, y, z)) || isTree(read(level, x - 1, y, z))
                 || isTree(read(level, x, y + 1, z)) || isTree(read(level, x, y - 1, z))
                 || isTree(read(level, x, y, z + 1)) || isTree(read(level, x, y, z - 1));
     }
 
-    static boolean isTree(Block block) {
+    static boolean isTree(Blk block) {
         if (block == null || RegionEditor.isBroken(block)) {
             return false;
         }
-        String id = block.getId();
+        String id = block.id();
         return id.contains("_log") || id.contains("_wood") || id.contains("_leaves");
     }
 
@@ -364,7 +295,7 @@ public final class BatchJob {
     }
 
     private void apply(Target target) {
-        if (!level.isYInRange(target.y())) {
+        if (!level.inYRange(target.y())) {
             failed++;
             return;
         }
@@ -375,11 +306,11 @@ public final class BatchJob {
             lastCz = cz;
             RegionEditor.prepareChunk(level, cx, cz);
         }
-        Block current = read(level, target.x(), target.y(), target.z());
+        Blk current = read(level, target.x(), target.y(), target.z());
         boolean wrote;
         try {
             // direct=false: ver RegionEditor.placeAt. Los paquetes se agrupan por chunk al final del tick.
-            wrote = level.setBlock(target.x(), target.y(), target.z(), target.block().clone(), false, false);
+            wrote = level.setBlock(target.x(), target.y(), target.z(), target.block());
         } catch (RuntimeException ignored) {
             // Igual que RegionEditor.placeAt: un bloque que no se puede escribir se omite y se cuenta.
             failed++;
@@ -387,14 +318,14 @@ public final class BatchJob {
         }
         if (wrote) {
             log.add(new RegionEditor.Change(target.x(), target.y(), target.z(),
-                    current == null ? null : current.clone()));
+                    current == null ? null : current));
         }
     }
 
     /** Lee un bloque. Devuelve null si el nivel no lo puede leer. */
-    static Block read(Level level, int x, int y, int z) {
+    static Blk read(World level, int x, int y, int z) {
         try {
-            return level.getBlock(x, y, z);
+            return level.block(x, y, z);
         } catch (RuntimeException e) {
             return null;
         }
@@ -427,7 +358,7 @@ public final class BatchJob {
             int cx = x;
             int cy = y;
             int cz = z;
-            Block block = rule.at(region.level(), cx, cy, cz);
+            Blk block = rule.at(region.level(), cx, cy, cz);
             if (++z > region.maxZ()) {
                 z = region.minZ();
                 if (++y > region.maxY()) {
@@ -455,7 +386,7 @@ public final class BatchJob {
      * Pega un portapapeles por lotes, con la esquina mínima en (px+offX, py+offY, pz+offZ).
      * Las celdas vacías (null) no se tocan.
      */
-    public static BatchJob paste(Clipboard.Clip clip, Level level, int px, int py, int pz) {
+    public static BatchJob paste(Clipboard.Clip clip, World level, int px, int py, int pz) {
         return new BatchJob(level, new ClipSource(clip, px + clip.offX(), py + clip.offY(), pz + clip.offZ()));
     }
 
@@ -484,7 +415,7 @@ public final class BatchJob {
             while (index < total) {
                 int i = (int) index;
                 index++;
-                Block block = clip.blockAt(i);
+                Blk block = clip.blockAt(i);
                 if (block == null) {
                     continue;
                 }

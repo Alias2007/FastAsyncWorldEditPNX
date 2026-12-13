@@ -1,8 +1,7 @@
 package com.fastasyncworldedit.pnx;
 
 import com.fastasyncworldedit.pnx.Selections.Region;
-import org.powernukkitx.block.Block;
-import org.powernukkitx.level.Level;
+import com.fastasyncworldedit.pnx.platform.*;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -76,14 +75,14 @@ public final class Clipboard {
      * @param palette           bloques distintos; la entrada 0 es null (celda vacía)
      * @param cells             índice en la paleta de cada celda; index = (x * sizeY + y) * sizeZ + z
      */
-    public record Clip(int sizeX, int sizeY, int sizeZ, int offX, int offY, int offZ, Block[] palette, Cells cells) {
+    public record Clip(int sizeX, int sizeY, int sizeZ, int offX, int offY, int offZ, Blk[] palette, Cells cells) {
 
         public long volume() {
             return (long) sizeX * sizeY * sizeZ;
         }
 
         /** Bloque de la celda con índice lineal (x * sizeY + y) * sizeZ + z, o null si está vacía. */
-        public Block blockAt(int index) {
+        public Blk blockAt(int index) {
             return palette[cells.get(index)];
         }
 
@@ -91,13 +90,13 @@ public final class Clipboard {
          * Crea un portapapeles desde un arreglo de bloques. Los bloques que son el mismo objeto comparten entrada
          * en la paleta. Usa memoria temporal de un int por celda: para esquemas grandes usar los cargadores.
          */
-        public static Clip of(int sizeX, int sizeY, int sizeZ, int offX, int offY, int offZ, Block[] blocks) {
-            Map<Block, Integer> ids = new IdentityHashMap<>();
-            List<Block> palette = new ArrayList<>();
+        public static Clip of(int sizeX, int sizeY, int sizeZ, int offX, int offY, int offZ, Blk[] blocks) {
+            Map<Blk, Integer> ids = new IdentityHashMap<>();
+            List<Blk> palette = new ArrayList<>();
             palette.add(null);
             int[] indices = new int[blocks.length];
             for (int i = 0; i < blocks.length; i++) {
-                Block b = blocks[i];
+                Blk b = blocks[i];
                 if (b != null) {
                     Integer id = ids.get(b);
                     if (id == null) {
@@ -113,36 +112,36 @@ public final class Clipboard {
     }
 
     /** Arma un portapapeles desde una paleta (entrada 0 = null) y un índice de paleta por celda. */
-    static Clip build(int sx, int sy, int sz, int offX, int offY, int offZ, List<Block> palette, int[] indices) {
+    static Clip build(int sx, int sy, int sz, int offX, int offY, int offZ, List<Blk> palette, int[] indices) {
         Cells cells = Cells.of(indices.length, palette.size());
         for (int i = 0; i < indices.length; i++) {
             cells.set(i, indices[i]);
         }
-        return new Clip(sx, sy, sz, offX, offY, offZ, palette.toArray(new Block[0]), cells);
+        return new Clip(sx, sy, sz, offX, offY, offZ, palette.toArray(new Blk[0]), cells);
     }
 
     public static Clip copy(Region region, int playerX, int playerY, int playerZ) {
         int sx = region.maxX() - region.minX() + 1;
         int sy = region.maxY() - region.minY() + 1;
         int sz = region.maxZ() - region.minZ() + 1;
-        Level level = region.level();
+        World level = region.level();
         int[] indices = new int[sx * sy * sz];
         // Un solo objeto por tipo de bloque (runtime id): la paleta tiene una entrada por tipo.
-        List<Block> palette = new ArrayList<>();
+        List<Blk> palette = new ArrayList<>();
         palette.add(null);
-        Map<Integer, Integer> byRuntimeId = new HashMap<>();
+        Map<Long, Integer> byRuntimeId = new HashMap<>();
         for (int x = 0; x < sx; x++) {
             for (int y = 0; y < sy; y++) {
                 for (int z = 0; z < sz; z++) {
-                    Block b = level.getBlock(region.minX() + x, region.minY() + y, region.minZ() + z);
+                    Blk b = level.block(region.minX() + x, region.minY() + y, region.minZ() + z);
                     if (b == null) {
                         continue;
                     }
-                    Integer id = byRuntimeId.get(b.getRuntimeId());
+                    Integer id = byRuntimeId.get(b.runtimeKey());
                     if (id == null) {
                         id = palette.size();
-                        palette.add(b.clone());
-                        byRuntimeId.put(b.getRuntimeId(), id);
+                        palette.add(b);
+                        byRuntimeId.put(b.runtimeKey(), id);
                     }
                     indices[(x * sy + y) * sz + z] = id;
                 }
@@ -165,7 +164,7 @@ public final class Clipboard {
      *
      * @return el {@link RegionEditor.Edit} de la operación, para poder deshacerla
      */
-    public static RegionEditor.Edit paste(Clip clip, Level level, int px, int py, int pz) {
+    public static RegionEditor.Edit paste(Clip clip, World level, int px, int py, int pz) {
         if (clip.volume() > RegionEditor.MAX_VOLUME) {
             throw new IllegalArgumentException(
                     "El portapapeles tiene " + clip.volume() + " bloques; el máximo es " + RegionEditor.MAX_VOLUME + ".");
@@ -180,7 +179,7 @@ public final class Clipboard {
         for (int x = 0; x < clip.sizeX(); x++) {
             for (int y = 0; y < clip.sizeY(); y++) {
                 for (int z = 0; z < clip.sizeZ(); z++) {
-                    Block b = clip.blockAt((x * clip.sizeY() + y) * clip.sizeZ() + z);
+                    Blk b = clip.blockAt((x * clip.sizeY() + y) * clip.sizeZ() + z);
                     if (b == null) {
                         continue;
                     }

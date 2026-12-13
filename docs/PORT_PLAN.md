@@ -37,15 +37,17 @@ Fase 0: elegir A o B y hacer un spike que compile `worldedit-core` contra PNX co
 
 ## Estado actual (rama `pnx`)
 
-- Elegida la opción **B** (modelo de bloques de PNX) como dirección por defecto.
-- `staging/fawe-core/src/` contiene el código Java y recursos de `worldedit-core` tal cual, **sin adaptar**. No está en `settings.gradle.kts`, así que no se compila todavía.
-- `staging/fawe-core/build.gradle.kts.original` es el script original, solo como referencia.
-- El plugin (`src/main/java/com/fastasyncworldedit/pnx/`) sigue siendo independiente y es lo único que compila.
+- Dirección: opción **B** (modelo de bloques de PNX), aplicada a través de una capa de plataforma.
+- El núcleo (`com.fastasyncworldedit.pnx`) no importa nada de un servidor. Habla con las interfaces de `platform/`: `Host`, `World`, `Blk`, `Blocks`, `ChunkStore`, `Scheduler`, `Actor`, `PlayerRef` y `Cmd`.
+- El adaptador de PNX vive en `platform/pnx/`, que es el único paquete que importa `org.powernukkitx`.
+- Comandos, selección, portapapeles, esquemas, reparación y `/mv load` pasan por la plataforma. `CommandBase` es la base común de los comandos.
+- **Fase 1 (PNX sin romper): compila** contra el fuente real de PNX (commit `ec66924`). Javac no muestra errores en el núcleo ni en el adaptador, salvo dos falsos positivos de `PnxHost` causados por Lombok, que no está disponible en el entorno de compilación.
+- Las 25 suites de prueba pasan (398 comprobaciones) con una plataforma en memoria. Las pruebas viven fuera del repo: el proyecto todavía no tiene infraestructura de pruebas.
+- `staging/fawe-core/` sigue sin cambios y no está en `settings.gradle.kts`.
 
 ## Pendiente real
 
-1. Sustituir el registro de bloques/ítems de Java (`BlockTypes`, `BlockState`, `ItemTypes`, JSON por versión) por `org.powernukkitx.registry` y `BlockState` de PNX. Son unos 274 archivos.
-2. Reemplazar las dependencias de plataforma restantes por la API de PNX (`Level`, `Player`, comandos).
-3. Añadir `staging/fawe-core` como módulo Gradle cuando compile en aislamiento.
-4. Portar los comandos de FAWE uno por uno sobre el núcleo adaptado.
-5. Compilar y probar en un servidor PNX real: esto no se ha hecho aún.
+1. **Fase 2 (Nukkit-MOT 1.26.70):** adaptador `platform/nukkit/` (bloques por id+meta, mundos, planificador, comandos, eventos, jugadores), entrada propia con su `plugin.yml`, y `build.gradle.kts` con dos JAR (uno para PNX y otro para Nukkit-MOT).
+2. **Fase 3:** esquemas, `//worldfix`, `/mv load` y `//fixblock` en Nukkit-MOT.
+3. **Probar el adaptador de PNX en un servidor real.** Las pruebas usan una plataforma en memoria; `PnxChunks.stored()` (lectura por reflexión de LevelDB), `PnxWorld.setBlock` y el teletransporte no se han ejecutado nunca.
+4. Decidir si las pruebas entran al repo y con qué runner.

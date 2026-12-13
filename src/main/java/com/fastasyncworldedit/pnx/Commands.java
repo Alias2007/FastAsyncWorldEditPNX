@@ -3,14 +3,7 @@ package com.fastasyncworldedit.pnx;
 import com.fastasyncworldedit.pnx.RegionEditor.Edit;
 import com.fastasyncworldedit.pnx.Selections.Point;
 import com.fastasyncworldedit.pnx.Selections.Region;
-import org.powernukkitx.Player;
-import org.powernukkitx.Server;
-import org.powernukkitx.block.Block;
-import org.powernukkitx.command.Command;
-import org.powernukkitx.command.CommandSender;
-import org.powernukkitx.item.Item;
-import org.powernukkitx.level.Level;
-import org.powernukkitx.math.Vector3;
+import com.fastasyncworldedit.pnx.platform.*;
 
 import java.io.File;
 import java.io.IOException;
@@ -36,8 +29,8 @@ public final class Commands {
     }
 
     /** Lista de comandos que registra el plugin, en orden. */
-    public static Command[] all() {
-        return new Command[]{
+    public static List<Cmd> all() {
+        return List.of(
                 new Pos1Command(), new Pos2Command(), new SizeCommand(),
                 new SetCommand(), new ReplaceCommand(), new WallsCommand(), new CountCommand(),
                 new FixBlockCommand(), new WorldFixCommand(), new MvCommand(),
@@ -69,23 +62,23 @@ public final class Commands {
                 new EraseCommand(), new LayerCommand(true), new LayerCommand(false), new ItemIdCommand(), new CancelCommand(),
                 new ScatterCommand(), new InfoCommand(),
                 new FaweHelpCommand()
-        };
+        );
     }
 
     // ---------- utilidades ----------
 
-    private static Player requirePlayer(CommandSender sender) {
-        if (!sender.isPlayer()) {
-            sender.sendMessage(ERR + "Este comando solo puede usarlo un jugador.");
-            return null;
+    private static PlayerRef requirePlayer(Actor sender) {
+        PlayerRef player = sender.player();
+        if (player == null) {
+            sender.send(ERR + "Este comando solo puede usarlo un jugador.");
         }
-        return sender.asPlayer();
+        return player;
     }
 
-    private static Optional<Region> requireRegion(CommandSender sender, Player player) {
-        Optional<Region> region = Selections.region(player.getName());
+    private static Optional<Region> requireRegion(Actor sender, PlayerRef player) {
+        Optional<Region> region = Selections.region(player.name());
         if (region.isEmpty()) {
-            sender.sendMessage(ERR + "Define pos1 y pos2 en el mismo mundo primero (//pos1 y //pos2).");
+            sender.send(ERR + "Define pos1 y pos2 en el mismo mundo primero (//pos1 y //pos2).");
         }
         return region;
     }
@@ -94,12 +87,12 @@ public final class Commands {
         return String.format("%,d", n);
     }
 
-    private static void sendError(CommandSender sender, String message) {
-        sender.sendMessage(ERR + message);
+    private static void sendError(Actor sender, String message) {
+        sender.send(ERR + message);
     }
 
     /** Error no previsto: se avisa al jugador y se deja el detalle en la consola del servidor. */
-    private static void sendInternalError(CommandSender sender, RuntimeException e) {
+    private static void sendInternalError(Actor sender, RuntimeException e) {
         System.err.println("[FAWE] Error inesperado en un comando: " + e);
         e.printStackTrace();
         String detail = e.getMessage() == null ? "" : " - " + e.getMessage();
@@ -107,16 +100,16 @@ public final class Commands {
     }
 
     /** Aplica una operación sobre la región y la guarda en el historial. */
-    private static void runEdit(CommandSender sender, Player player, Region region, java.util.function.Supplier<Edit> op,
+    private static void runEdit(Actor sender, PlayerRef player, Region region, java.util.function.Supplier<Edit> op,
             String summary) {
-        if (BatchJobs.isRunning(player.getName())) {
+        if (BatchJobs.isRunning(player.name())) {
             sendError(sender, BUSY);
             return;
         }
         try {
             Edit edit = op.get();
-            History.push(player.getName(), edit);
-            sender.sendMessage(OK + fmt(edit.changed()) + " " + summary + " (revisados " + fmt(edit.scanned()) + ")");
+            History.push(player.name(), edit);
+            sender.send(OK + fmt(edit.changed()) + " " + summary + " (revisados " + fmt(edit.scanned()) + ")");
         } catch (IllegalArgumentException e) {
             sendError(sender, e.getMessage());
         } catch (RuntimeException e) {
@@ -130,12 +123,12 @@ public final class Commands {
      *
      * @return true si el comando ya se encargó (se inició el lote o se rechazó)
      */
-    private static boolean batchIfLarge(CommandSender sender, Player player, Region region,
+    private static boolean batchIfLarge(Actor sender, PlayerRef player, Region region,
             java.util.function.Supplier<BatchJob> job, String summary) {
         if (region.volume() <= RegionEditor.MAX_VOLUME) {
             return false;
         }
-        String name = player.getName();
+        String name = player.name();
         if (region.volume() > RegionEditor.BATCH_MAX_VOLUME) {
             sendError(sender, "La selección tiene " + fmt(region.volume()) + " bloques; el máximo es "
                     + fmt(RegionEditor.BATCH_MAX_VOLUME) + ".");
@@ -150,7 +143,7 @@ public final class Commands {
     }
 
     /** Restaura por lotes una operación grande. Al terminar, el resultado va a la otra pila del historial. */
-    private static void startBatchRestore(CommandSender sender, String name, Edit edit, boolean undo) {
+    private static void startBatchRestore(Actor sender, String name, Edit edit, boolean undo) {
         BatchJobs.start(name, sender, "bloques restaurados", BatchJob.restore(edit), inverse -> {
             if (undo) {
                 History.pushRedo(name, inverse);
@@ -161,72 +154,72 @@ public final class Commands {
     }
 
     /** //cancel: detiene la operación por lotes en curso. Lo ya cambiado queda en el historial. */
-    public static final class CancelCommand extends Command {
+    public static final class CancelCommand extends CommandBase {
         public CancelCommand() {
             super("/cancel", "Cancela la operación por lotes en curso", "//cancel");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
-            if (!BatchJobs.cancel(player.getName())) {
+            if (!BatchJobs.cancel(player.name())) {
                 sendError(sender, "No tienes ninguna operación por lotes en curso.");
                 return true;
             }
-            sender.sendMessage(OK + "Cancelando la operación. Lo ya cambiado queda en el historial.");
+            sender.send(OK + "Cancelando la operación. Lo ya cambiado queda en el historial.");
             return true;
         }
     }
 
     // ---------- selección ----------
 
-    public static final class Pos1Command extends Command {
+    public static final class Pos1Command extends CommandBase {
         public Pos1Command() {
             super("/pos1", "Marca la posición 1 en tu posición actual", "//pos1");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
-            Point p = new Point(player.getLevel(), player.getFloorX(), player.getFloorY(), player.getFloorZ());
-            Selections.setPos1(player.getName(), p);
-            sender.sendMessage(OK + "Posición 1: " + p.x() + ", " + p.y() + ", " + p.z());
+            Point p = new Point(player.world(), player.blockX(), player.blockY(), player.blockZ());
+            Selections.setPos1(player.name(), p);
+            sender.send(OK + "Posición 1: " + p.x() + ", " + p.y() + ", " + p.z());
             return true;
         }
     }
 
-    public static final class Pos2Command extends Command {
+    public static final class Pos2Command extends CommandBase {
         public Pos2Command() {
             super("/pos2", "Marca la posición 2 en tu posición actual", "//pos2");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
-            Point p = new Point(player.getLevel(), player.getFloorX(), player.getFloorY(), player.getFloorZ());
-            Selections.setPos2(player.getName(), p);
-            sender.sendMessage(OK + "Posición 2: " + p.x() + ", " + p.y() + ", " + p.z());
+            Point p = new Point(player.world(), player.blockX(), player.blockY(), player.blockZ());
+            Selections.setPos2(player.name(), p);
+            sender.send(OK + "Posición 2: " + p.x() + ", " + p.y() + ", " + p.z());
             return true;
         }
     }
 
-    public static final class SizeCommand extends Command {
+    public static final class SizeCommand extends CommandBase {
         public SizeCommand() {
             super("/size", "Muestra el tamaño y el volumen de la selección", "//size");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -235,7 +228,7 @@ public final class Commands {
                 return true;
             }
             Region r = region.get();
-            sender.sendMessage(OK + "Tamaño: " + (r.maxX() - r.minX() + 1) + " x " + (r.maxY() - r.minY() + 1)
+            sender.send(OK + "Tamaño: " + (r.maxX() - r.minX() + 1) + " x " + (r.maxY() - r.minY() + 1)
                     + " x " + (r.maxZ() - r.minZ() + 1) + " = " + fmt(r.volume()) + " bloques");
             return true;
         }
@@ -243,14 +236,14 @@ public final class Commands {
 
     // ---------- edición ----------
 
-    public static final class SetCommand extends Command {
+    public static final class SetCommand extends CommandBase {
         public SetCommand() {
             super("/set", "Rellena la selección con un bloque", "//set <bloque>");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -258,7 +251,7 @@ public final class Commands {
                 sendError(sender, "Uso: //set <bloque>");
                 return true;
             }
-            Block template = RegionEditor.resolve(args[0]);
+            Blk template = RegionEditor.resolve(args[0]);
             if (template == null) {
                 sendError(sender, "Bloque desconocido para PNX: " + args[0]);
                 return true;
@@ -278,15 +271,15 @@ public final class Commands {
         }
     }
 
-    public static final class ReplaceCommand extends Command {
+    public static final class ReplaceCommand extends CommandBase {
         public ReplaceCommand() {
             super("/replace", "Reemplaza bloques en la selección (máscara y patrón)",
                     "//replace [de] <a>");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -320,14 +313,14 @@ public final class Commands {
         }
     }
 
-    public static final class WallsCommand extends Command {
+    public static final class WallsCommand extends CommandBase {
         public WallsCommand() {
             super("/walls", "Construye las paredes laterales de la selección", "//walls <bloque>");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -335,7 +328,7 @@ public final class Commands {
                 sendError(sender, "Uso: //walls <bloque>");
                 return true;
             }
-            Block template = RegionEditor.resolve(args[0]);
+            Blk template = RegionEditor.resolve(args[0]);
             if (template == null) {
                 sendError(sender, "Bloque desconocido para PNX: " + args[0]);
                 return true;
@@ -355,14 +348,14 @@ public final class Commands {
         }
     }
 
-    public static final class CountCommand extends Command {
+    public static final class CountCommand extends CommandBase {
         public CountCommand() {
             super("/count", "Cuenta los bloques de un tipo en la selección", "//count <bloque>");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -380,7 +373,7 @@ public final class Commands {
                 return true;
             }
             try {
-                sender.sendMessage(OK + fmt(RegionEditor.count(region.get(), id)) + " bloques de " + id);
+                sender.send(OK + fmt(RegionEditor.count(region.get(), id)) + " bloques de " + id);
             } catch (IllegalArgumentException e) {
                 sendError(sender, e.getMessage());
             }
@@ -392,20 +385,20 @@ public final class Commands {
      * Imprime la lista de bloques rotos por nombre: total, un renglón por nombre (con si PNX lo tiene registrado) y
      * una pista para repararlos. Se usa tanto para la selección como para el mundo entero.
      */
-    static void printBroken(CommandSender sender, Map<String, Long> counts) {
+    static void printBroken(Actor sender, Map<String, Long> counts) {
         if (counts.isEmpty()) {
-            sender.sendMessage(OK + "No hay bloques rotos.");
+            sender.send(OK + "No hay bloques rotos.");
             return;
         }
         long total = counts.values().stream().mapToLong(Long::longValue).sum();
-        sender.sendMessage(OK + fmt(total) + " bloques rotos, de " + counts.size() + " nombres distintos:");
+        sender.send(OK + fmt(total) + " bloques rotos, de " + counts.size() + " nombres distintos:");
         List<Map.Entry<String, Long>> sorted = new ArrayList<>(counts.entrySet());
         sorted.sort(Map.Entry.<String, Long>comparingByValue().reversed()
                 .thenComparing(Map.Entry.comparingByKey()));
         int shown = 0;
         for (Map.Entry<String, Long> e : sorted) {
             if (shown++ == WorldFixCommand.MAX_LINES) {
-                sender.sendMessage("  ... y " + fmt(sorted.size() - WorldFixCommand.MAX_LINES) + " nombres más");
+                sender.send("  ... y " + fmt(sorted.size() - WorldFixCommand.MAX_LINES) + " nombres más");
                 break;
             }
             String state;
@@ -416,16 +409,16 @@ public final class Commands {
                 String alias = LegacyNames.repairFor(e.getKey(), Map.of());
                 state = alias == null ? "no registrado en PNX" : "se repara como " + alias;
             }
-            sender.sendMessage("  " + e.getKey() + ": " + fmt(e.getValue()) + " (" + state + ")");
+            sender.send("  " + e.getKey() + ": " + fmt(e.getValue()) + " (" + state + ")");
         }
-        sender.sendMessage("Para repararlos usa //fixblock.");
+        sender.send("Para repararlos usa //fixblock.");
     }
 
     /**
      * //worldfix: lista los bloques rotos por nombre para ver qué hay que reparar. Sin argumentos analiza todo el
      * mundo del jugador; con -s, solo la selección. No cambia ningún bloque.
      */
-    public static final class WorldFixCommand extends Command {
+    public static final class WorldFixCommand extends CommandBase {
         static final int MAX_LINES = 30;
 
         public WorldFixCommand() {
@@ -434,7 +427,7 @@ public final class Commands {
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
             int fixAt = -1;
             for (int i = 0; i < args.length; i++) {
                 if (args[i].equals("fix")) {
@@ -457,7 +450,7 @@ public final class Commands {
                     sendError(sender, "Con -s se analiza la selección del jugador, no un mundo.");
                     return true;
                 }
-                Player player = requirePlayer(sender);
+                PlayerRef player = requirePlayer(sender);
                 if (player == null) {
                     return true;
                 }
@@ -475,7 +468,7 @@ public final class Commands {
                 printBroken(sender, counts);
                 return true;
             }
-            Level level = worldFor(sender, worldName);
+            World level = worldFor(sender, worldName);
             if (level != null) {
                 WorldScan.start(sender, level);
             }
@@ -483,13 +476,13 @@ public final class Commands {
         }
 
         /** //worldfix [mundo] fix [bloque]: repara los bloques rotos de todo el mundo. */
-        private boolean repair(CommandSender sender, String[] args, int fixAt) {
+        private boolean repair(Actor sender, String[] args, int fixAt) {
             if (fixAt > 1 || args.length > fixAt + 2) {
                 sendError(sender, "Uso: //worldfix [mundo] fix [bloque]");
                 return true;
             }
             String worldName = fixAt == 1 ? args[0] : null;
-            Block explicit = null;
+            Blk explicit = null;
             if (args.length > fixAt + 1) {
                 explicit = RegionEditor.resolve(args[fixAt + 1]);
                 if (explicit == null) {
@@ -497,28 +490,28 @@ public final class Commands {
                     return true;
                 }
             }
-            Level level = worldFor(sender, worldName);
+            World level = worldFor(sender, worldName);
             if (level == null) {
                 return true;
             }
-            Block fallback = RegionEditor.resolve(RegionEditor.DEFAULT_FIX_BLOCK);
+            Blk fallback = RegionEditor.resolve(RegionEditor.DEFAULT_FIX_BLOCK);
             WorldScan.start(sender, level, true, explicit, fallback);
             return true;
         }
 
         /** Mundo indicado, o el del jugador, o el por defecto desde consola. Avisa y devuelve null si no hay ninguno. */
-        private static Level worldFor(CommandSender sender, String worldName) {
+        private static World worldFor(Actor sender, String worldName) {
             if (worldName != null) {
-                Level level = Server.getInstance().getLevelByName(worldName);
+                World level = Platform.host().world(worldName);
                 if (level == null) {
                     sendError(sender, "No existe el mundo: " + worldName);
                 }
                 return level;
             }
-            if (sender.isPlayer()) {
-                return sender.asPlayer().getLevel();
+            if (sender.player() != null) {
+                return sender.player().world();
             }
-            Level level = Server.getInstance().getDefaultLevel();
+            World level = Platform.host().defaultWorld();
             if (level == null) {
                 sendError(sender, "No hay un mundo por defecto. Indica el mundo: //worldfix <mundo>");
             }
@@ -526,15 +519,15 @@ public final class Commands {
         }
     }
 
-    public static final class FixBlockCommand extends Command {
+    public static final class FixBlockCommand extends CommandBase {
         public FixBlockCommand() {
             super("/fixblock", "Repara los bloques rotos de la selección: id original, vecinos o cobblestone (-t: solo árboles)",
                     "//fixblock [-t] [bloque]");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -550,7 +543,7 @@ public final class Commands {
                 skip++;
             }
             final boolean treeOnly = trees;
-            Block explicit = null;
+            Blk explicit = null;
             String label;
             if (args.length > skip) {
                 explicit = RegionEditor.resolve(args[skip]);
@@ -562,8 +555,8 @@ public final class Commands {
             } else {
                 label = "según sus vecinos";
             }
-            final Block fixed = explicit;
-            Block fallback = RegionEditor.resolve(RegionEditor.DEFAULT_FIX_BLOCK);
+            final Blk fixed = explicit;
+            Blk fallback = RegionEditor.resolve(RegionEditor.DEFAULT_FIX_BLOCK);
             Optional<Region> region = requireRegion(sender, player);
             if (region.isEmpty()) {
                 return true;
@@ -581,14 +574,14 @@ public final class Commands {
 
     // ---------- portapapeles ----------
 
-    public static final class CopyCommand extends Command {
+    public static final class CopyCommand extends CommandBase {
         public CopyCommand() {
             super("/copy", "Copia la selección al portapapeles", "//copy");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -600,22 +593,22 @@ public final class Commands {
                 sendError(sender, "La selección supera el máximo de " + RegionEditor.MAX_VOLUME + " bloques.");
                 return true;
             }
-            Clipboard.Clip clip = Clipboard.copy(region.get(), player.getFloorX(), player.getFloorY(),
-                    player.getFloorZ());
-            Clipboard.set(player.getName(), clip);
-            sender.sendMessage(OK + "Copiados " + fmt(clip.volume()) + " bloques al portapapeles");
+            Clipboard.Clip clip = Clipboard.copy(region.get(), player.blockX(), player.blockY(),
+                    player.blockZ());
+            Clipboard.set(player.name(), clip);
+            sender.send(OK + "Copiados " + fmt(clip.volume()) + " bloques al portapapeles");
             return true;
         }
     }
 
-    public static final class CutCommand extends Command {
+    public static final class CutCommand extends CommandBase {
         public CutCommand() {
             super("/cut", "Copia la selección al portapapeles y la borra", "//cut");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -628,9 +621,9 @@ public final class Commands {
                 sendError(sender, "La selección supera el máximo de " + RegionEditor.MAX_VOLUME + " bloques.");
                 return true;
             }
-            Clipboard.set(player.getName(), Clipboard.copy(r, player.getFloorX(), player.getFloorY(),
-                    player.getFloorZ()));
-            Block air = RegionEditor.resolve(RegionEditor.AIR);
+            Clipboard.set(player.name(), Clipboard.copy(r, player.blockX(), player.blockY(),
+                    player.blockZ()));
+            Blk air = RegionEditor.resolve(RegionEditor.AIR);
             runEdit(sender, player, r, () -> RegionEditor.fill(r, air), "bloques cortados al portapapeles");
             return true;
         }
@@ -647,7 +640,7 @@ public final class Commands {
         return ". No se pudieron colocar " + fmt(failed) + " bloques (fuera de la altura del mundo o con error)";
     }
 
-    public static final class PasteCommand extends Command {
+    public static final class PasteCommand extends CommandBase {
         /**
          * Hasta este tamaño el pegado es inmediato. Por encima, va por lotes para repartir el trabajo entre ticks
          * y no mandar de golpe miles de cambios al cliente.
@@ -659,12 +652,12 @@ public final class Commands {
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
-            Optional<Clipboard.Clip> clip = Clipboard.get(player.getName());
+            Optional<Clipboard.Clip> clip = Clipboard.get(player.name());
             if (clip.isEmpty()) {
                 sendError(sender, "El portapapeles está vacío. Usa //copy o //cut primero.");
                 return true;
@@ -673,15 +666,15 @@ public final class Commands {
                 pasteBatch(sender, player, clip.get());
                 return true;
             }
-            if (BatchJobs.isRunning(player.getName())) {
+            if (BatchJobs.isRunning(player.name())) {
                 sendError(sender, BUSY);
                 return true;
             }
             try {
-                Edit edit = Clipboard.paste(clip.get(), player.getLevel(), player.getFloorX(), player.getFloorY(),
-                        player.getFloorZ());
-                History.push(player.getName(), edit);
-                sender.sendMessage(OK + fmt(edit.changed()) + " bloques pegados" + failureNote(edit.failed()));
+                Edit edit = Clipboard.paste(clip.get(), player.world(), player.blockX(), player.blockY(),
+                        player.blockZ());
+                History.push(player.name(), edit);
+                sender.send(OK + fmt(edit.changed()) + " bloques pegados" + failureNote(edit.failed()));
             } catch (IllegalArgumentException e) {
                 sendError(sender, e.getMessage());
             }
@@ -689,8 +682,8 @@ public final class Commands {
         }
 
         /** Pega un portapapeles grande (esquemas) por lotes, para no bloquear el servidor. */
-        private static void pasteBatch(CommandSender sender, Player player, Clipboard.Clip clip) {
-            String name = player.getName();
+        private static void pasteBatch(Actor sender, PlayerRef player, Clipboard.Clip clip) {
+            String name = player.name();
             if (clip.volume() > RegionEditor.SCHEM_MAX_VOLUME) {
                 sendError(sender, "El portapapeles tiene " + fmt(clip.volume()) + " bloques; el máximo es "
                         + fmt(RegionEditor.SCHEM_MAX_VOLUME) + ".");
@@ -701,20 +694,20 @@ public final class Commands {
                 return;
             }
             BatchJobs.start(name, sender, "bloques pegados",
-                    BatchJob.paste(clip, player.getLevel(), player.getFloorX(), player.getFloorY(), player.getFloorZ()),
+                    BatchJob.paste(clip, player.world(), player.blockX(), player.blockY(), player.blockZ()),
                     edit -> History.push(name, edit));
         }
     }
 
     /** //undo [n]: deshace la última operación, o las n últimas. */
-    public static final class UndoCommand extends Command {
+    public static final class UndoCommand extends CommandBase {
         public UndoCommand() {
             super("/undo", "Deshace la última operación (o varias: //undo <n>)", "//undo [n]");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -725,23 +718,23 @@ public final class Commands {
                     return true;
                 }
             }
-            if (BatchJobs.isRunning(player.getName())) {
+            if (BatchJobs.isRunning(player.name())) {
                 sendError(sender, BUSY);
                 return true;
             }
             int done = 0;
             long changed = 0;
             for (int i = 0; i < times; i++) {
-                Optional<Edit> edit = History.popUndo(player.getName());
+                Optional<Edit> edit = History.popUndo(player.name());
                 if (edit.isEmpty()) {
                     break;
                 }
                 if (edit.get().changed() > RegionEditor.MAX_VOLUME) {
                     if (done == 0) {
-                        startBatchRestore(sender, player.getName(), edit.get(), true);
+                        startBatchRestore(sender, player.name(), edit.get(), true);
                         return true;
                     }
-                    History.pushUndo(player.getName(), edit.get());
+                    History.pushUndo(player.name(), edit.get());
                     break;
                 }
                 Edit inverse;
@@ -751,7 +744,7 @@ public final class Commands {
                     sendInternalError(sender, e);
                     return true;
                 }
-                History.pushRedo(player.getName(), inverse);
+                History.pushRedo(player.name(), inverse);
                 changed += inverse.changed();
                 done++;
             }
@@ -759,21 +752,21 @@ public final class Commands {
                 sendError(sender, "No hay operaciones para deshacer.");
                 return true;
             }
-            sender.sendMessage(OK + "Deshechas " + done + " operación(es), " + fmt(changed)
+            sender.send(OK + "Deshechas " + done + " operación(es), " + fmt(changed)
                     + " bloques (usa //redo para rehacer)");
             return true;
         }
     }
 
     /** //redo [n]: rehace la última operación deshecha, o las n últimas. */
-    public static final class RedoCommand extends Command {
+    public static final class RedoCommand extends CommandBase {
         public RedoCommand() {
             super("/redo", "Rehace la última operación deshecha (o varias: //redo <n>)", "//redo [n]");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -784,23 +777,23 @@ public final class Commands {
                     return true;
                 }
             }
-            if (BatchJobs.isRunning(player.getName())) {
+            if (BatchJobs.isRunning(player.name())) {
                 sendError(sender, BUSY);
                 return true;
             }
             int done = 0;
             long changed = 0;
             for (int i = 0; i < times; i++) {
-                Optional<Edit> edit = History.popRedo(player.getName());
+                Optional<Edit> edit = History.popRedo(player.name());
                 if (edit.isEmpty()) {
                     break;
                 }
                 if (edit.get().changed() > RegionEditor.MAX_VOLUME) {
                     if (done == 0) {
-                        startBatchRestore(sender, player.getName(), edit.get(), false);
+                        startBatchRestore(sender, player.name(), edit.get(), false);
                         return true;
                     }
-                    History.pushRedo(player.getName(), edit.get());
+                    History.pushRedo(player.name(), edit.get());
                     break;
                 }
                 Edit inverse;
@@ -810,7 +803,7 @@ public final class Commands {
                     sendInternalError(sender, e);
                     return true;
                 }
-                History.pushUndo(player.getName(), inverse);
+                History.pushUndo(player.name(), inverse);
                 changed += inverse.changed();
                 done++;
             }
@@ -818,21 +811,21 @@ public final class Commands {
                 sendError(sender, "No hay operaciones para rehacer.");
                 return true;
             }
-            sender.sendMessage(OK + "Rehechas " + done + " operación(es), " + fmt(changed) + " bloques");
+            sender.send(OK + "Rehechas " + done + " operación(es), " + fmt(changed) + " bloques");
             return true;
         }
     }
 
     /** //replacenear &lt;radio&gt; [de] &lt;a&gt;: reemplaza bloques en un cubo alrededor de tu posición. */
-    public static final class ReplaceNearCommand extends Command {
+    public static final class ReplaceNearCommand extends CommandBase {
         public ReplaceNearCommand() {
             super("/replacenear", "Reemplaza bloques en un cubo alrededor de tu posición",
                     "//replacenear <radio> [de] <a>");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -855,10 +848,10 @@ public final class Commands {
                 sendError(sender, e.getMessage());
                 return true;
             }
-            int px = player.getFloorX();
-            int py = player.getFloorY();
-            int pz = player.getFloorZ();
-            Region near = new Region(player.getLevel(),
+            int px = player.blockX();
+            int py = player.blockY();
+            int pz = player.blockZ();
+            Region near = new Region(player.world(),
                     px - radius, py - radius, pz - radius, px + radius, py + radius, pz + radius);
             runEdit(sender, player, near, () -> RegionEditor.replaceWith(near, mask, pattern),
                     "bloques reemplazados cerca de ti por " + toSpec);
@@ -867,14 +860,14 @@ public final class Commands {
     }
 
     /** //rotate &lt;90|180|270&gt;: gira el portapapeles alrededor del eje vertical. */
-    public static final class RotateCommand extends Command {
+    public static final class RotateCommand extends CommandBase {
         public RotateCommand() {
             super("/rotate", "Gira el portapapeles alrededor del eje vertical", "//rotate <90|180|270>");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -882,27 +875,27 @@ public final class Commands {
                 sendError(sender, "Uso: //rotate <90|180|270>");
                 return true;
             }
-            Optional<Clipboard.Clip> clip = Clipboard.get(player.getName());
+            Optional<Clipboard.Clip> clip = Clipboard.get(player.name());
             if (clip.isEmpty()) {
                 sendError(sender, "El portapapeles está vacío. Usa //copy primero.");
                 return true;
             }
             int turns = Integer.parseInt(args[0]) / 90;
-            Clipboard.set(player.getName(), Clipboard.rotateY(clip.get(), turns));
-            sender.sendMessage(OK + "Portapapeles girado " + args[0] + "°. Usa //paste para pegarlo.");
+            Clipboard.set(player.name(), Clipboard.rotateY(clip.get(), turns));
+            sender.send(OK + "Portapapeles girado " + args[0] + "°. Usa //paste para pegarlo.");
             return true;
         }
     }
 
     /** //flipclip &lt;x|y|z&gt;: voltea el portapapeles a lo largo de un eje. */
-    public static final class FlipClipCommand extends Command {
+    public static final class FlipClipCommand extends CommandBase {
         public FlipClipCommand() {
             super("/flipclip", "Voltea el portapapeles a lo largo de un eje", "//flipclip <x|y|z>");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -910,32 +903,32 @@ public final class Commands {
                 sendError(sender, "Uso: //flipclip <x|y|z>");
                 return true;
             }
-            Optional<Clipboard.Clip> clip = Clipboard.get(player.getName());
+            Optional<Clipboard.Clip> clip = Clipboard.get(player.name());
             if (clip.isEmpty()) {
                 sendError(sender, "El portapapeles está vacío. Usa //copy primero.");
                 return true;
             }
             char axis = Character.toLowerCase(args[0].charAt(0));
-            Clipboard.set(player.getName(), Clipboard.flip(clip.get(), axis));
-            sender.sendMessage(OK + "Portapapeles volteado en el eje " + axis + ". Usa //paste para pegarlo.");
+            Clipboard.set(player.name(), Clipboard.flip(clip.get(), axis));
+            sender.send(OK + "Portapapeles volteado en el eje " + axis + ". Usa //paste para pegarlo.");
             return true;
         }
     }
 
     /** //clearclipboard: borra el portapapeles. */
-    public static final class ClearClipboardCommand extends Command {
+    public static final class ClearClipboardCommand extends CommandBase {
         public ClearClipboardCommand() {
             super("/clearclipboard", "Borra el portapapeles", "//clearclipboard");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
-            Clipboard.clear(player.getName());
-            sender.sendMessage(OK + "Portapapeles borrado.");
+            Clipboard.clear(player.name());
+            sender.send(OK + "Portapapeles borrado.");
             return true;
         }
     }
@@ -943,14 +936,14 @@ public final class Commands {
     // ---------- movimiento y patrones ----------
 
     /** //move <cantidad> <dirección>: mueve la selección y deja aire donde estaba. */
-    public static final class MoveCommand extends Command {
+    public static final class MoveCommand extends CommandBase {
         public MoveCommand() {
             super("/move", "Mueve la selección en una dirección", "//move <cantidad> <n|s|e|w|u|d>");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -971,7 +964,7 @@ public final class Commands {
             if (region.isEmpty()) {
                 return true;
             }
-            Block air = RegionEditor.resolve(RegionEditor.AIR);
+            Blk air = RegionEditor.resolve(RegionEditor.AIR);
             runEdit(sender, player, region.get(),
                     () -> RegionEditor.move(region.get(), dir.dx * n, dir.dy * n, dir.dz * n, air),
                     "bloques movidos " + n + " hacia " + dir.label);
@@ -980,14 +973,14 @@ public final class Commands {
     }
 
     /** //stack <cantidad> <dirección>: repite la selección a continuación en una dirección. */
-    public static final class StackCommand extends Command {
+    public static final class StackCommand extends CommandBase {
         public StackCommand() {
             super("/stack", "Repite la selección a continuación en una dirección", "//stack <cantidad> <n|s|e|w|u|d>");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -1016,14 +1009,14 @@ public final class Commands {
     }
 
     /** //overlay <bloque>: pone el bloque encima de la superficie de cada columna. */
-    public static final class OverlayCommand extends Command {
+    public static final class OverlayCommand extends CommandBase {
         public OverlayCommand() {
             super("/overlay", "Pone un bloque encima de la superficie de la selección", "//overlay <bloque>");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -1031,7 +1024,7 @@ public final class Commands {
                 sendError(sender, "Uso: //overlay <bloque>");
                 return true;
             }
-            Block template = RegionEditor.resolve(args[0]);
+            Blk template = RegionEditor.resolve(args[0]);
             if (template == null) {
                 sendError(sender, "Bloque desconocido para PNX: " + args[0]);
                 return true;
@@ -1047,7 +1040,7 @@ public final class Commands {
     }
 
     /** @return el número entre min y max, o -1 si no es válido (y envía el error). */
-    private static int parseCount(CommandSender sender, String text, int min, int max) {
+    private static int parseCount(Actor sender, String text, int min, int max) {
         int value;
         try {
             value = Integer.parseInt(text);
@@ -1065,23 +1058,22 @@ public final class Commands {
     // ---------- hacha ----------
 
     /** //wand: da la hacha de selección (click izquierdo = pos1, derecho = pos2). */
-    public static final class WandCommand extends Command {
+    public static final class WandCommand extends CommandBase {
         public WandCommand() {
             super("/wand", "Te da la hacha de selección", "//wand");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
-            Item[] leftovers = player.getInventory().addItem(Wand.create());
-            if (leftovers.length > 0) {
+            if (!Wand.give(player)) {
                 sendError(sender, "Tu inventario está lleno; libera un espacio y vuelve a usar //wand.");
                 return true;
             }
-            sender.sendMessage(OK + "Recibiste la hacha. Click izquierdo = pos1, click derecho = pos2.");
+            sender.send(OK + "Recibiste la hacha. Click izquierdo = pos1, click derecho = pos2.");
             return true;
         }
     }
@@ -1089,7 +1081,7 @@ public final class Commands {
     // ---------- brochas ----------
 
     /** //brush: configura la brocha y da la herramienta (clic derecho aplica la forma). */
-    public static final class BrushCommand extends Command {
+    public static final class BrushCommand extends CommandBase {
         private static final String USAGE = "//brush <bloque> [radio] [esfera|cilindro|cubo]";
 
         public BrushCommand() {
@@ -1097,13 +1089,13 @@ public final class Commands {
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
             if (args.length == 0) {
-                if (Brush.getSettings(player.getName()).isEmpty()) {
+                if (Brush.getSettings(player.name()).isEmpty()) {
                     sendError(sender, "Uso: " + USAGE);
                     return true;
                 }
@@ -1136,33 +1128,32 @@ public final class Commands {
                     return true;
                 }
             }
-            Brush.setSettings(player.getName(), new Brush.Settings(id, shape, radius));
-            sender.sendMessage(OK + "Brocha: " + id + ", radio " + radius + ", forma " + shape.name().toLowerCase(Locale.ROOT));
+            Brush.setSettings(player.name(), new Brush.Settings(id, shape, radius));
+            sender.send(OK + "Brocha: " + id + ", radio " + radius + ", forma " + shape.name().toLowerCase(Locale.ROOT));
             giveTool(sender, player);
             return true;
         }
 
-        private static void giveTool(CommandSender sender, Player player) {
-            Item[] leftovers = player.getInventory().addItem(Brush.createTool());
-            if (leftovers.length > 0) {
+        private static void giveTool(Actor sender, PlayerRef player) {
+            if (!Brush.give(player)) {
                 sendError(sender, "Tu inventario está lleno; libera un espacio y vuelve a usar //brush.");
                 return;
             }
-            sender.sendMessage(OK + "Recibiste la brocha. Clic derecho sobre un bloque para aplicarla.");
+            sender.send(OK + "Recibiste la brocha. Clic derecho sobre un bloque para aplicarla.");
         }
     }
 
     // ---------- análisis y limpieza ----------
 
     /** //distr: cuenta los bloques de la selección por tipo. */
-    public static final class DistrCommand extends Command {
+    public static final class DistrCommand extends CommandBase {
         public DistrCommand() {
             super("/distr", "Cuenta los tipos de bloque de la selección", "//distr");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -1173,15 +1164,15 @@ public final class Commands {
             try {
                 java.util.Map<String, Long> counts = RegionEditor.distribution(region.get());
                 long total = region.get().volume();
-                sender.sendMessage(OK + "Distribución de " + fmt(total) + " bloques (" + counts.size() + " tipos):");
+                sender.send(OK + "Distribución de " + fmt(total) + " bloques (" + counts.size() + " tipos):");
                 int shown = 0;
                 for (java.util.Map.Entry<String, Long> e : counts.entrySet()) {
                     if (shown++ == 10) {
-                        sender.sendMessage("  ... y " + (counts.size() - 10) + " tipos más");
+                        sender.send("  ... y " + (counts.size() - 10) + " tipos más");
                         break;
                     }
                     double pct = 100.0 * e.getValue() / total;
-                    sender.sendMessage(String.format(Locale.ROOT, "  %s: %s (%.1f%%)", e.getKey(), fmt(e.getValue()), pct));
+                    sender.send(String.format(Locale.ROOT, "  %s: %s (%.1f%%)", e.getKey(), fmt(e.getValue()), pct));
                 }
             } catch (IllegalArgumentException e) {
                 sendError(sender, e.getMessage());
@@ -1191,31 +1182,31 @@ public final class Commands {
     }
 
     /** //removeabove <capas>: borra capas de bloques justo encima de la selección. */
-    public static final class RemoveAboveCommand extends Command {
+    public static final class RemoveAboveCommand extends CommandBase {
         public RemoveAboveCommand() {
             super("/removeabove", "Borra capas de bloques encima de la selección", "//removeabove <capas>");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
             return removeLayers(sender, args, true);
         }
     }
 
     /** //removebelow <capas>: borra capas de bloques justo debajo de la selección. */
-    public static final class RemoveBelowCommand extends Command {
+    public static final class RemoveBelowCommand extends CommandBase {
         public RemoveBelowCommand() {
             super("/removebelow", "Borra capas de bloques debajo de la selección", "//removebelow <capas>");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
             return removeLayers(sender, args, false);
         }
     }
 
-    private static boolean removeLayers(CommandSender sender, String[] args, boolean above) {
-        Player player = requirePlayer(sender);
+    private static boolean removeLayers(Actor sender, String[] args, boolean above) {
+        PlayerRef player = requirePlayer(sender);
         if (player == null) {
             return true;
         }
@@ -1232,7 +1223,7 @@ public final class Commands {
         if (region.isEmpty()) {
             return true;
         }
-        Block air = RegionEditor.resolve(RegionEditor.AIR);
+        Blk air = RegionEditor.resolve(RegionEditor.AIR);
         if (above) {
             runEdit(sender, player, region.get(), () -> RegionEditor.removeAbove(region.get(), layers, air),
                     "bloques borrados en " + layers + " capas encima");
@@ -1244,14 +1235,14 @@ public final class Commands {
     }
 
     /** //drain [radio]: quita agua y lava en un cubo centrado en tu posición. */
-    public static final class DrainCommand extends Command {
+    public static final class DrainCommand extends CommandBase {
         public DrainCommand() {
             super("/drain", "Quita agua y lava alrededor de tu posición", "//drain [radio]");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -1274,10 +1265,10 @@ public final class Commands {
                 sendError(sender, "PNX no tiene ids de agua o lava registrados.");
                 return true;
             }
-            int px = player.getFloorX();
-            int py = player.getFloorY();
-            int pz = player.getFloorZ();
-            Region cube = new Region(player.getLevel(), px - radius, py - radius, pz - radius,
+            int px = player.blockX();
+            int py = player.blockY();
+            int pz = player.blockZ();
+            Region cube = new Region(player.world(), px - radius, py - radius, pz - radius,
                     px + radius, py + radius, pz + radius);
             Replace.Mask mask = Replace.maskOf(fluids);
             Replace.BlockPattern air = Replace.parsePattern(RegionEditor.AIR);
@@ -1290,20 +1281,20 @@ public final class Commands {
     // ---------- terreno ----------
 
     /** //naturalize: superficie de césped, 3 capas de tierra y piedra debajo, en cada columna. */
-    public static final class NaturalizeCommand extends Command {
+    public static final class NaturalizeCommand extends CommandBase {
         public NaturalizeCommand() {
             super("/naturalize", "Da forma natural de terreno a la selección (césped, tierra y piedra)", "//naturalize");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
-            Block grass = RegionEditor.resolve("minecraft:grass_block");
-            Block dirt = RegionEditor.resolve("minecraft:dirt");
-            Block stone = RegionEditor.resolve("minecraft:stone");
+            Blk grass = RegionEditor.resolve("minecraft:grass_block");
+            Blk dirt = RegionEditor.resolve("minecraft:dirt");
+            Blk stone = RegionEditor.resolve("minecraft:stone");
             if (grass == null || dirt == null || stone == null) {
                 sendError(sender, "PNX no tiene registrados césped, tierra o piedra.");
                 return true;
@@ -1319,19 +1310,19 @@ public final class Commands {
     }
 
     /** //green: convierte en césped la tierra que tiene aire encima. */
-    public static final class GreenCommand extends Command {
+    public static final class GreenCommand extends CommandBase {
         public GreenCommand() {
             super("/green", "Convierte en césped la tierra expuesta al cielo en la selección", "//green");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
-            Block grass = RegionEditor.resolve("minecraft:grass_block");
-            Block dirt = RegionEditor.resolve("minecraft:dirt");
+            Blk grass = RegionEditor.resolve("minecraft:grass_block");
+            Blk dirt = RegionEditor.resolve("minecraft:dirt");
             if (grass == null || dirt == null) {
                 sendError(sender, "PNX no tiene registrados césped o tierra.");
                 return true;
@@ -1347,14 +1338,14 @@ public final class Commands {
     }
 
     /** //fill <bloque> [radio] [profundidad]: rellena huecos de aire bajo tu posición. */
-    public static final class FillCommand extends Command {
+    public static final class FillCommand extends CommandBase {
         public FillCommand() {
             super("/fill", "Rellena huecos de aire bajo tu posición", "//fill <bloque> [radio] [profundidad]");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -1362,7 +1353,7 @@ public final class Commands {
                 sendError(sender, "Uso: //fill <bloque> [radio] [profundidad]");
                 return true;
             }
-            Block template = RegionEditor.resolve(args[0]);
+            Blk template = RegionEditor.resolve(args[0]);
             if (template == null) {
                 sendError(sender, "Bloque desconocido para PNX: " + args[0]);
                 return true;
@@ -1384,10 +1375,10 @@ public final class Commands {
             int r = radius;
             int d = depth;
             try {
-                Edit edit = RegionEditor.fillHoles(player.getLevel(), player.getFloorX(), player.getFloorY(),
-                        player.getFloorZ(), r, d, template);
-                History.push(player.getName(), edit);
-                sender.sendMessage(OK + fmt(edit.changed()) + " huecos rellenados con " + args[0]
+                Edit edit = RegionEditor.fillHoles(player.world(), player.blockX(), player.blockY(),
+                        player.blockZ(), r, d, template);
+                History.push(player.name(), edit);
+                sender.send(OK + fmt(edit.changed()) + " huecos rellenados con " + args[0]
                         + " (radio " + r + ", profundidad " + d + ")");
             } catch (IllegalArgumentException e) {
                 sendError(sender, e.getMessage());
@@ -1399,7 +1390,7 @@ public final class Commands {
     // ---------- formas y transformaciones ----------
 
     /** Aplica una forma centrada en tu posición (//sphere y //cyl). */
-    public static final class ShapeCommand extends Command {
+    public static final class ShapeCommand extends CommandBase {
         private final Brush.Shape shape;
         private final String usage;
 
@@ -1411,8 +1402,8 @@ public final class Commands {
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -1438,24 +1429,24 @@ public final class Commands {
                 sendError(sender, "El radio debe estar entre 1 y " + Brush.MAX_RADIUS + ".");
                 return true;
             }
-            Block template = RegionEditor.resolve(id);
+            Blk template = RegionEditor.resolve(id);
             Brush.Settings settings = new Brush.Settings(id, shape, radius);
-            applyEdit(sender, player, () -> Brush.apply(player.getLevel(), player.getFloorX(),
-                    player.getFloorY(), player.getFloorZ(), settings, template),
+            applyEdit(sender, player, () -> Brush.apply(player.world(), player.blockX(),
+                    player.blockY(), player.blockZ(), settings, template),
                     "bloques puestos con " + args[0]);
             return true;
         }
     }
 
     /** //hollow: vacía el interior de la selección. */
-    public static final class HollowCommand extends Command {
+    public static final class HollowCommand extends CommandBase {
         public HollowCommand() {
             super("/hollow", "Vacía el interior de la selección, dejando solo la capa exterior", "//hollow");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -1463,7 +1454,7 @@ public final class Commands {
             if (region.isEmpty()) {
                 return true;
             }
-            Block air = RegionEditor.resolve(RegionEditor.AIR);
+            Blk air = RegionEditor.resolve(RegionEditor.AIR);
             runEdit(sender, player, region.get(), () -> RegionEditor.hollow(region.get(), air),
                     "bloques vaciados en el interior");
             return true;
@@ -1471,14 +1462,14 @@ public final class Commands {
     }
 
     /** //flip x|y|z: refleja la selección en un eje. */
-    public static final class FlipCommand extends Command {
+    public static final class FlipCommand extends CommandBase {
         public FlipCommand() {
             super("/flip", "Refleja la selección en un eje", "//flip <x|y|z>");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -1501,7 +1492,7 @@ public final class Commands {
      * //up [-f] [-n] distancia: sube al jugador. Por defecto pone cristal bajo el destino para no caer al
      * llegar; -n no lo pone; -f activa el vuelo. -g se acepta por compatibilidad (ya es el valor por defecto).
      */
-    public static final class UpCommand extends Command {
+    public static final class UpCommand extends CommandBase {
         /** Altura máxima del mundo Overworld en PNX (y = 319). */
         private static final int MAX_Y = 319;
 
@@ -1511,8 +1502,8 @@ public final class Commands {
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -1545,9 +1536,9 @@ public final class Commands {
             if (distance < 0) {
                 return true;
             }
-            int x = player.getFloorX();
-            int y = player.getFloorY();
-            int z = player.getFloorZ();
+            int x = player.blockX();
+            int y = player.blockY();
+            int z = player.blockZ();
             int targetY = y + distance;
             if (targetY > MAX_Y) {
                 sendError(sender, "Ese destino está fuera del mundo (altura máxima " + MAX_Y + ").");
@@ -1555,24 +1546,23 @@ public final class Commands {
             }
             if (glass) {
                 try {
-                    Block template = RegionEditor.resolve("minecraft:glass");
+                    Blk template = RegionEditor.resolve("minecraft:glass");
                     if (template == null) {
                         sendError(sender, "No se encontró el bloque minecraft:glass.");
                         return true;
                     }
-                    Edit platform = RegionEditor.platformAt(player.getLevel(), x, targetY - 1, z, template);
-                    History.push(player.getName(), platform);
+                    Edit platform = RegionEditor.platformAt(player.world(), x, targetY - 1, z, template);
+                    History.push(player.name(), platform);
                 } catch (RuntimeException e) {
                     sendError(sender, "No se pudo colocar el cristal: " + e.getMessage());
                     return true;
                 }
             }
-            player.teleport(new Vector3(x + 0.5, targetY, z + 0.5));
+            player.teleport(player.world(), x, targetY, z);
             if (fly) {
-                player.setAllowFlight(true);
-                player.setFlying(true);
+                player.setFlight(true, true);
             }
-            sender.sendMessage(OK + "Subiste " + distance + " bloques"
+            sender.send(OK + "Subiste " + distance + " bloques"
                     + (glass ? " (con cristal bajo los pies)" : "")
                     + (fly ? " y activaste el vuelo" : "") + ".");
             return true;
@@ -1583,14 +1573,14 @@ public final class Commands {
      * /mv create &lt;nombre&gt; void [bloque]: crea un mundo vacío (generador void) y deja un bloque en el centro.
      * /mv create &lt;nombre&gt; trapping chunk [bloque]: igual, pero llena el chunk (0, 0) entero.
      */
-    public static final class MvCommand extends Command {
+    public static final class MvCommand extends CommandBase {
         public MvCommand() {
             super("/mv", "Crea un mundo vacío con un bloque en el centro, o un chunk lleno; carga un mundo (Bedrock o Java); o te lleva a un mundo",
                     "/mv create <nombre> void [bloque] | /mv create <nombre> trapping chunk [bloque] | /mv load <mundo> | /mv tp <mundo>");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
             if (args.length > 0 && "tp".equalsIgnoreCase(args[0])) {
                 teleportToWorld(sender, args);
                 return true;
@@ -1614,12 +1604,12 @@ public final class Commands {
                 return true;
             }
             if (request.fullChunk()) {
-                sender.sendMessage(OK + "Mundo " + request.name() + " creado. Chunk (0, 0) lleno de "
+                sender.send(OK + "Mundo " + request.name() + " creado. Chunk (0, 0) lleno de "
                         + request.block() + " (x 0..15, y " + Worlds.MIN_Y + ".." + Worlds.FULL_CHUNK_TOP_Y
                         + ", z 0..15).");
                 return true;
             }
-            sender.sendMessage(OK + "Mundo " + request.name() + " creado (vacío). Bloque " + request.block()
+            sender.send(OK + "Mundo " + request.name() + " creado (vacío). Bloque " + request.block()
                     + " en x=0, y=" + Worlds.CENTER_Y + ", z=0.");
             return true;
         }
@@ -1628,8 +1618,8 @@ public final class Commands {
          * /mv tp &lt;mundo&gt;: te lleva al spawn del mundo. Si el mundo no está cargado pero existe en worlds/,
          * lo carga primero.
          */
-        private static void teleportToWorld(CommandSender sender, String[] args) {
-            Player player = requirePlayer(sender);
+        private static void teleportToWorld(Actor sender, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return;
             }
@@ -1638,21 +1628,22 @@ public final class Commands {
                 return;
             }
             String name = args[1];
-            Server server = Server.getInstance();
-            Level level = server.getLevelByName(name);
-            if (level == null && new File(server.getDataPath(), "worlds/" + name).isDirectory()) {
-                server.loadLevel(name);
-                level = server.getLevelByName(name);
+            Host host = Platform.host();
+            World level = host.world(name);
+            if (level == null && new File(host.dataFolder(), "worlds/" + name).isDirectory()) {
+                host.loadWorld(name);
+                level = host.world(name);
             }
             if (level == null) {
                 sendError(sender, "No existe el mundo " + name + " (ni cargado ni en worlds/).");
                 return;
             }
-            if (!player.teleport(level.getSafeSpawn())) {
+            int[] spawn = level.safeSpawn();
+            if (!player.teleport(level, spawn[0], spawn[1], spawn[2])) {
                 sendError(sender, "No se pudo teletransportar al mundo " + name + ".");
                 return;
             }
-            sender.sendMessage(OK + "Teletransportado al mundo " + name + ".");
+            sender.send(OK + "Teletransportado al mundo " + name + ".");
         }
     }
 
@@ -1660,38 +1651,38 @@ public final class Commands {
      * //symmetry &lt;1|2|3|off&gt;: arma un clic para fijar el centro del espejo (estilo Axion).
      * 1 = norte y sur, 2 = este y oeste, 3 = los cuatro lados. Sin argumentos muestra el estado.
      */
-    public static final class SymmetryCommand extends Command {
+    public static final class SymmetryCommand extends CommandBase {
         public SymmetryCommand() {
             super("/symmetry", "Simetría: 1 norte-sur, 2 este-oeste, 3 los cuatro lados; clic derecho fija el centro",
                     "//symmetry <1|2|3|off>");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
-            String name = player.getName();
+            String name = player.name();
             if (args.length == 0) {
                 Optional<Symmetry.Anchor> anchor = Symmetry.anchor(name);
                 Optional<List<Symmetry.Axis>> pending = Symmetry.pending(name);
                 if (anchor.isPresent()) {
                     Symmetry.Anchor a = anchor.get();
-                    sender.sendMessage(OK + "Simetría activa en " + a.x() + ", " + a.y() + ", " + a.z()
+                    sender.send(OK + "Simetría activa en " + a.x() + ", " + a.y() + ", " + a.z()
                             + " (modo " + Symmetry.modeLabel(a.axes()) + ").");
                 } else if (pending.isPresent()) {
-                    sender.sendMessage(OK + "Haz clic derecho sobre el centro (modo "
+                    sender.send(OK + "Haz clic derecho sobre el centro (modo "
                             + Symmetry.modeLabel(pending.get()) + ").");
                 } else {
-                    sender.sendMessage(OK + "Simetría apagada. Uso: //symmetry <1|2|3|off>");
+                    sender.send(OK + "Simetría apagada. Uso: //symmetry <1|2|3|off>");
                 }
                 return true;
             }
             String arg = args[0].toLowerCase(Locale.ROOT);
             if (arg.equals("off") || arg.equals("apagar")) {
                 Symmetry.clear(name);
-                sender.sendMessage(OK + "Simetría apagada.");
+                sender.send(OK + "Simetría apagada.");
                 return true;
             }
             Optional<List<Symmetry.Axis>> axes = Symmetry.parseMode(arg);
@@ -1700,14 +1691,14 @@ public final class Commands {
                 return true;
             }
             Symmetry.arm(name, axes.get());
-            sender.sendMessage(OK + "Haz clic derecho sobre el bloque que será el centro (modo "
+            sender.send(OK + "Haz clic derecho sobre el bloque que será el centro (modo "
                     + Symmetry.modeLabel(axes.get()) + ").");
             return true;
         }
     }
 
     /** //expand y //contract &lt;cantidad&gt; &lt;dirección&gt;: cambian el tamaño de la selección por un lado. */
-    public static final class ExpandCommand extends Command {
+    public static final class ExpandCommand extends CommandBase {
         private final boolean shrink;
 
         public ExpandCommand(boolean shrink) {
@@ -1718,8 +1709,8 @@ public final class Commands {
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -1745,8 +1736,8 @@ public final class Commands {
                 Region out = shrink
                         ? Selections.contract(region.get(), d, n)
                         : Selections.expand(region.get(), d, n);
-                Selections.setRegion(player.getName(), out);
-                sender.sendMessage(OK + (shrink ? "Selección reducida " : "Selección agrandada ") + n
+                Selections.setRegion(player.name(), out);
+                sender.send(OK + (shrink ? "Selección reducida " : "Selección agrandada ") + n
                         + " bloques hacia " + d.label + ". Ahora tiene " + fmt(out.volume()) + " bloques.");
             } catch (IllegalArgumentException e) {
                 sendError(sender, e.getMessage());
@@ -1756,14 +1747,14 @@ public final class Commands {
     }
 
     /** //shift &lt;cantidad&gt; &lt;dirección&gt;: mueve la selección sin mover bloques. */
-    public static final class ShiftCommand extends Command {
+    public static final class ShiftCommand extends CommandBase {
         public ShiftCommand() {
             super("/shift", "Mueve la selección sin mover bloques", "//shift <cantidad> <n|s|e|w|u|d>");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -1784,39 +1775,39 @@ public final class Commands {
             if (region.isEmpty()) {
                 return true;
             }
-            Selections.setRegion(player.getName(), Selections.shift(region.get(), d, n));
-            sender.sendMessage(OK + "Selección movida " + n + " bloques hacia " + d.label + ".");
+            Selections.setRegion(player.name(), Selections.shift(region.get(), d, n));
+            sender.send(OK + "Selección movida " + n + " bloques hacia " + d.label + ".");
             return true;
         }
     }
 
     /** //desel: quita la selección actual. */
-    public static final class DeselCommand extends Command {
+    public static final class DeselCommand extends CommandBase {
         public DeselCommand() {
             super("/desel", "Quita la selección actual", "//desel");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
-            Selections.clear(player.getName());
-            sender.sendMessage(OK + "Selección eliminada.");
+            Selections.clear(player.name());
+            sender.send(OK + "Selección eliminada.");
             return true;
         }
     }
 
     /** //center &lt;bloque&gt;: coloca un bloque en el centro exacto de la selección. */
-    public static final class CenterCommand extends Command {
+    public static final class CenterCommand extends CommandBase {
         public CenterCommand() {
             super("/center", "Coloca un bloque en el centro de la selección", "//center <bloque>");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -1824,7 +1815,7 @@ public final class Commands {
                 sendError(sender, "Uso: //center <bloque>");
                 return true;
             }
-            Block template = RegionEditor.resolve(args[0]);
+            Blk template = RegionEditor.resolve(args[0]);
             if (template == null) {
                 sendError(sender, "Bloque desconocido para PNX: " + args[0]);
                 return true;
@@ -1844,14 +1835,14 @@ public final class Commands {
     }
 
     /** //faces &lt;bloque&gt;: caras completas de la selección (laterales, techo y suelo). */
-    public static final class FacesCommand extends Command {
+    public static final class FacesCommand extends CommandBase {
         public FacesCommand() {
             super("/faces", "Construye las caras de la selección (laterales, techo y suelo)", "//faces <bloque>");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -1859,7 +1850,7 @@ public final class Commands {
                 sendError(sender, "Uso: //faces <bloque>");
                 return true;
             }
-            Block template = RegionEditor.resolve(args[0]);
+            Blk template = RegionEditor.resolve(args[0]);
             if (template == null) {
                 sendError(sender, "Bloque desconocido para PNX: " + args[0]);
                 return true;
@@ -1880,14 +1871,14 @@ public final class Commands {
     }
 
     /** //line &lt;bloque&gt;: dibuja una línea entre pos1 y pos2. */
-    public static final class LineCommand extends Command {
+    public static final class LineCommand extends CommandBase {
         public LineCommand() {
             super("/line", "Dibuja una línea de bloques entre pos1 y pos2", "//line <bloque>");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -1895,13 +1886,13 @@ public final class Commands {
                 sendError(sender, "Uso: //line <bloque>");
                 return true;
             }
-            Block template = RegionEditor.resolve(args[0]);
+            Blk template = RegionEditor.resolve(args[0]);
             if (template == null) {
                 sendError(sender, "Bloque desconocido para PNX: " + args[0]);
                 return true;
             }
-            Optional<Point> a = Selections.getPos1(player.getName());
-            Optional<Point> b = Selections.getPos2(player.getName());
+            Optional<Point> a = Selections.getPos1(player.name());
+            Optional<Point> b = Selections.getPos2(player.name());
             if (a.isEmpty() || b.isEmpty() || a.get().level() != b.get().level()) {
                 sendError(sender, "Marca pos1 y pos2 en el mismo mundo primero.");
                 return true;
@@ -1915,14 +1906,14 @@ public final class Commands {
     }
 
     /** //extinguish [radio]: quita fuego y fuego de alma en un cubo alrededor de tu posición. */
-    public static final class ExtinguishCommand extends Command {
+    public static final class ExtinguishCommand extends CommandBase {
         public ExtinguishCommand() {
             super("/extinguish", "Apaga el fuego en un cubo alrededor de tu posición", "//extinguish [radio]");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -1942,10 +1933,10 @@ public final class Commands {
                 sendError(sender, e.getMessage());
                 return true;
             }
-            int px = player.getFloorX();
-            int py = player.getFloorY();
-            int pz = player.getFloorZ();
-            Region near = new Region(player.getLevel(),
+            int px = player.blockX();
+            int py = player.blockY();
+            int pz = player.blockZ();
+            Region near = new Region(player.world(),
                     px - radius, py - radius, pz - radius, px + radius, py + radius, pz + radius);
             runEdit(sender, player, near, () -> RegionEditor.replaceWith(near, mask, pattern),
                     "bloques de fuego apagados");
@@ -1954,14 +1945,14 @@ public final class Commands {
     }
 
     /** //snow [radio]: pone capas de nieve sobre la superficie alrededor de tu posición. */
-    public static final class SnowCommand extends Command {
+    public static final class SnowCommand extends CommandBase {
         public SnowCommand() {
             super("/snow", "Pone capas de nieve sobre la superficie alrededor de tu posición", "//snow [radio]");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -1972,15 +1963,15 @@ public final class Commands {
                     return true;
                 }
             }
-            Block snowLayer = RegionEditor.resolve("minecraft:snow_layer");
+            Blk snowLayer = RegionEditor.resolve("minecraft:snow_layer");
             if (snowLayer == null) {
                 sendError(sender, "No se encontró el bloque minecraft:snow_layer en PNX.");
                 return true;
             }
-            Level level = player.getLevel();
-            int px = player.getFloorX();
-            int py = player.getFloorY();
-            int pz = player.getFloorZ();
+            World level = player.world();
+            int px = player.blockX();
+            int py = player.blockY();
+            int pz = player.blockZ();
             int snowRadius = radius;
             applyEdit(sender, player, () -> RegionEditor.snow(level, px, py, pz, snowRadius, snowLayer),
                     "capas de nieve puestas");
@@ -1989,14 +1980,14 @@ public final class Commands {
     }
 
     /** //smooth [iteraciones]: suaviza la superficie de la selección. */
-    public static final class SmoothCommand extends Command {
+    public static final class SmoothCommand extends CommandBase {
         public SmoothCommand() {
             super("/smooth", "Suaviza la superficie de la selección", "//smooth [iteraciones]");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -2011,8 +2002,8 @@ public final class Commands {
             if (region.isEmpty()) {
                 return true;
             }
-            Block fill = RegionEditor.resolve(RegionEditor.DEFAULT_FIX_BLOCK);
-            Block air = RegionEditor.resolve(RegionEditor.AIR);
+            Blk fill = RegionEditor.resolve(RegionEditor.DEFAULT_FIX_BLOCK);
+            Blk air = RegionEditor.resolve(RegionEditor.AIR);
             if (fill == null || air == null) {
                 sendError(sender, "No se encontraron los bloques base de PNX para suavizar.");
                 return true;
@@ -2026,14 +2017,14 @@ public final class Commands {
     }
 
     /** //pyramid &lt;bloque&gt; [tamaño]: pirámide sólida con la base en tu altura, centrada en ti. */
-    public static final class PyramidCommand extends Command {
+    public static final class PyramidCommand extends CommandBase {
         public PyramidCommand() {
             super("/pyramid", "Construye una pirámide centrada en tu posición", "//pyramid <bloque> [tamaño]");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -2041,7 +2032,7 @@ public final class Commands {
                 sendError(sender, "Uso: //pyramid <bloque> [tamaño]");
                 return true;
             }
-            Block template = RegionEditor.resolve(args[0]);
+            Blk template = RegionEditor.resolve(args[0]);
             if (template == null) {
                 sendError(sender, "Bloque desconocido para PNX: " + args[0]);
                 return true;
@@ -2053,10 +2044,10 @@ public final class Commands {
                     return true;
                 }
             }
-            Level level = player.getLevel();
-            int px = player.getFloorX();
-            int py = player.getFloorY();
-            int pz = player.getFloorZ();
+            World level = player.world();
+            int px = player.blockX();
+            int py = player.blockY();
+            int pz = player.blockZ();
             int pyramidSize = size;
             applyEdit(sender, player, () -> RegionEditor.pyramid(level, px, py, pz, pyramidSize, template),
                     "bloques de pirámide");
@@ -2065,14 +2056,14 @@ public final class Commands {
     }
 
     /** //thaw [radio]: derrite hielo a agua y quita la nieve en un cubo alrededor de tu posición. */
-    public static final class ThawCommand extends Command {
+    public static final class ThawCommand extends CommandBase {
         public ThawCommand() {
             super("/thaw", "Derrite el hielo y quita la nieve alrededor de tu posición", "//thaw [radio]");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -2096,10 +2087,10 @@ public final class Commands {
                 sendError(sender, e.getMessage());
                 return true;
             }
-            int px = player.getFloorX();
-            int py = player.getFloorY();
-            int pz = player.getFloorZ();
-            Region near = new Region(player.getLevel(),
+            int px = player.blockX();
+            int py = player.blockY();
+            int pz = player.blockZ();
+            Region near = new Region(player.world(),
                     px - radius, py - radius, pz - radius, px + radius, py + radius, pz + radius);
             runEdit(sender, player, near, () -> {
                 RegionEditor.Edit melted = RegionEditor.replaceWith(near, ice, water);
@@ -2111,25 +2102,25 @@ public final class Commands {
     }
 
     /** //clearhistory: borra el historial de //undo y //redo del jugador. */
-    public static final class ClearHistoryCommand extends Command {
+    public static final class ClearHistoryCommand extends CommandBase {
         public ClearHistoryCommand() {
             super("/clearhistory", "Borra el historial de //undo y //redo", "//clearhistory");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
-            History.clear(player.getName());
-            sender.sendMessage(OK + "Historial borrado.");
+            History.clear(player.name());
+            sender.send(OK + "Historial borrado.");
             return true;
         }
     }
 
     /** //hsphere y //hcyl &lt;bloque&gt; [radio]: esfera o cilindro huecos centrados en tu posición. */
-    public static final class HollowShapeCommand extends Command {
+    public static final class HollowShapeCommand extends CommandBase {
         private final Brush.Shape shape;
         private final String name;
 
@@ -2142,8 +2133,8 @@ public final class Commands {
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -2151,7 +2142,7 @@ public final class Commands {
                 sendError(sender, "Uso: //" + name + " <bloque> [radio]");
                 return true;
             }
-            Block template = RegionEditor.resolve(args[0]);
+            Blk template = RegionEditor.resolve(args[0]);
             if (template == null) {
                 sendError(sender, "Bloque desconocido para PNX: " + args[0]);
                 return true;
@@ -2163,10 +2154,10 @@ public final class Commands {
                     return true;
                 }
             }
-            Level level = player.getLevel();
-            int px = player.getFloorX();
-            int py = player.getFloorY();
-            int pz = player.getFloorZ();
+            World level = player.world();
+            int px = player.blockX();
+            int py = player.blockY();
+            int pz = player.blockZ();
             int r = radius;
             applyEdit(sender, player, () -> RegionEditor.hollowShape(level, px, py, pz, shape, r, template),
                     "bloques de la forma hueca");
@@ -2175,14 +2166,14 @@ public final class Commands {
     }
 
     /** //cone &lt;bloque&gt; [radio] [altura]: cono sólido con la base a tus pies. */
-    public static final class ConeCommand extends Command {
+    public static final class ConeCommand extends CommandBase {
         public ConeCommand() {
             super("/cone", "Construye un cono con la base a tus pies", "//cone <bloque> [radio] [altura]");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -2190,7 +2181,7 @@ public final class Commands {
                 sendError(sender, "Uso: //cone <bloque> [radio] [altura]");
                 return true;
             }
-            Block template = RegionEditor.resolve(args[0]);
+            Blk template = RegionEditor.resolve(args[0]);
             if (template == null) {
                 sendError(sender, "Bloque desconocido para PNX: " + args[0]);
                 return true;
@@ -2209,10 +2200,10 @@ public final class Commands {
                     return true;
                 }
             }
-            Level level = player.getLevel();
-            int px = player.getFloorX();
-            int py = player.getFloorY();
-            int pz = player.getFloorZ();
+            World level = player.world();
+            int px = player.blockX();
+            int py = player.blockY();
+            int pz = player.blockZ();
             int r = radius;
             int h = height;
             applyEdit(sender, player, () -> RegionEditor.cone(level, px, py, pz, r, h, template),
@@ -2222,14 +2213,14 @@ public final class Commands {
     }
 
     /** //outline &lt;bloque&gt;: contorno de aristas de la selección (sin caras). */
-    public static final class OutlineCommand extends Command {
+    public static final class OutlineCommand extends CommandBase {
         public OutlineCommand() {
             super("/outline", "Pone bloques en las aristas de la selección", "//outline <bloque>");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -2237,7 +2228,7 @@ public final class Commands {
                 sendError(sender, "Uso: //outline <bloque>");
                 return true;
             }
-            Block template = RegionEditor.resolve(args[0]);
+            Blk template = RegionEditor.resolve(args[0]);
             if (template == null) {
                 sendError(sender, "Bloque desconocido para PNX: " + args[0]);
                 return true;
@@ -2253,15 +2244,15 @@ public final class Commands {
     }
 
     /** //torus &lt;bloque&gt; [radio mayor] [radio menor]: dona horizontal centrada en tu posición. */
-    public static final class TorusCommand extends Command {
+    public static final class TorusCommand extends CommandBase {
         public TorusCommand() {
             super("/torus", "Construye un toro (dona) horizontal centrado en tu posición",
                     "//torus <bloque> [radio mayor] [radio menor]");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -2269,7 +2260,7 @@ public final class Commands {
                 sendError(sender, "Uso: //torus <bloque> [radio mayor] [radio menor]");
                 return true;
             }
-            Block template = RegionEditor.resolve(args[0]);
+            Blk template = RegionEditor.resolve(args[0]);
             if (template == null) {
                 sendError(sender, "Bloque desconocido para PNX: " + args[0]);
                 return true;
@@ -2288,10 +2279,10 @@ public final class Commands {
                     return true;
                 }
             }
-            Level level = player.getLevel();
-            int px = player.getFloorX();
-            int py = player.getFloorY();
-            int pz = player.getFloorZ();
+            World level = player.world();
+            int px = player.blockX();
+            int py = player.blockY();
+            int pz = player.blockZ();
             int mj = major;
             int mn = minor;
             applyEdit(sender, player, () -> RegionEditor.torus(level, px, py, pz, mj, mn, template),
@@ -2301,15 +2292,15 @@ public final class Commands {
     }
 
     /** //removenear &lt;bloque&gt; [radio]: quita todos los bloques de ese tipo alrededor de tu posición. */
-    public static final class RemoveNearCommand extends Command {
+    public static final class RemoveNearCommand extends CommandBase {
         public RemoveNearCommand() {
             super("/removenear", "Quita un tipo de bloque en un cubo alrededor de tu posición",
                     "//removenear <bloque> [radio]");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -2333,10 +2324,10 @@ public final class Commands {
                 sendError(sender, e.getMessage());
                 return true;
             }
-            int px = player.getFloorX();
-            int py = player.getFloorY();
-            int pz = player.getFloorZ();
-            Region near = new Region(player.getLevel(),
+            int px = player.blockX();
+            int py = player.blockY();
+            int pz = player.blockZ();
+            Region near = new Region(player.world(),
                     px - radius, py - radius, pz - radius, px + radius, py + radius, pz + radius);
             runEdit(sender, player, near, () -> RegionEditor.replaceWith(near, mask, air),
                     "bloques de " + args[0] + " quitados");
@@ -2348,10 +2339,10 @@ public final class Commands {
      * Forma centrada en tu posición con la forma <bloque> [radio]. Sirve para //cube, //hcube, //dome, //ring y
      * //hpyramid, que solo cambian la operación de RegionEditor que usan.
      */
-    public static final class PlayerShapeCommand extends Command {
+    public static final class PlayerShapeCommand extends CommandBase {
         /** Operación de RegionEditor: nivel, centro, radio y bloque. */
         public interface ShapeOp {
-            RegionEditor.Edit apply(Level level, int cx, int cy, int cz, int radius, Block template);
+            RegionEditor.Edit apply(World level, int cx, int cy, int cz, int radius, Blk template);
         }
 
         private final String name;
@@ -2371,8 +2362,8 @@ public final class Commands {
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -2380,7 +2371,7 @@ public final class Commands {
                 sendError(sender, "Uso: //" + name + " <bloque> [radio]");
                 return true;
             }
-            Block template = RegionEditor.resolve(args[0]);
+            Blk template = RegionEditor.resolve(args[0]);
             if (template == null) {
                 sendError(sender, "Bloque desconocido para PNX: " + args[0]);
                 return true;
@@ -2392,10 +2383,10 @@ public final class Commands {
                     return true;
                 }
             }
-            Level level = player.getLevel();
-            int px = player.getFloorX();
-            int py = player.getFloorY();
-            int pz = player.getFloorZ();
+            World level = player.world();
+            int px = player.blockX();
+            int py = player.blockY();
+            int pz = player.blockZ();
             int r = radius;
             applyEdit(sender, player, () -> op.apply(level, px, py, pz, r, template), summary);
             return true;
@@ -2403,18 +2394,18 @@ public final class Commands {
     }
 
     /** //erase: pone aire en toda la selección. */
-    public static final class EraseCommand extends Command {
+    public static final class EraseCommand extends CommandBase {
         public EraseCommand() {
             super("/erase", "Borra (pone aire) en toda la selección", "//erase");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
-            Block air = RegionEditor.resolve(RegionEditor.AIR);
+            Blk air = RegionEditor.resolve(RegionEditor.AIR);
             if (air == null) {
                 sendError(sender, "No se encontró el aire en PNX.");
                 return true;
@@ -2429,7 +2420,7 @@ public final class Commands {
     }
 
     /** //top y //bottom &lt;bloque&gt;: llena solo la capa superior o inferior de la selección. */
-    public static final class LayerCommand extends Command {
+    public static final class LayerCommand extends CommandBase {
         private final boolean top;
 
         public LayerCommand(boolean top) {
@@ -2440,8 +2431,8 @@ public final class Commands {
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -2449,7 +2440,7 @@ public final class Commands {
                 sendError(sender, top ? "Uso: //top <bloque>" : "Uso: //bottom <bloque>");
                 return true;
             }
-            Block template = RegionEditor.resolve(args[0]);
+            Blk template = RegionEditor.resolve(args[0]);
             if (template == null) {
                 sendError(sender, "Bloque desconocido para PNX: " + args[0]);
                 return true;
@@ -2468,15 +2459,15 @@ public final class Commands {
     }
 
     /** //scatter &lt;bloque&gt; &lt;porcentaje&gt; [radio]: esparce bloques al azar en el aire alrededor de ti. */
-    public static final class ScatterCommand extends Command {
+    public static final class ScatterCommand extends CommandBase {
         public ScatterCommand() {
             super("/scatter", "Esparce un bloque al azar en el aire alrededor de tu posición",
                     "//scatter <bloque> <porcentaje> [radio]");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
@@ -2507,10 +2498,10 @@ public final class Commands {
                 sendError(sender, e.getMessage());
                 return true;
             }
-            int px = player.getFloorX();
-            int py = player.getFloorY();
-            int pz = player.getFloorZ();
-            Region near = new Region(player.getLevel(),
+            int px = player.blockX();
+            int py = player.blockY();
+            int pz = player.blockZ();
+            Region near = new Region(player.world(),
                     px - radius, py - radius, pz - radius, px + radius, py + radius, pz + radius);
             runEdit(sender, player, near, () -> RegionEditor.replaceWith(near, airMask, pattern),
                     "bloques esparcidos (" + percent + "%)");
@@ -2519,73 +2510,65 @@ public final class Commands {
     }
 
     /** //info: muestra tu posición y los bloques bajo tus pies. */
-    public static final class InfoCommand extends Command {
+    public static final class InfoCommand extends CommandBase {
         public InfoCommand() {
             super("/info", "Muestra tu posición y el bloque bajo tus pies", "//info");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
-            int px = player.getFloorX();
-            int py = player.getFloorY();
-            int pz = player.getFloorZ();
-            Level level = player.getLevel();
-            Block below = level.getBlock(px, py - 1, pz);
-            Block feet = level.getBlock(px, py, pz);
-            sender.sendMessage(OK + "Posición: " + px + ", " + py + ", " + pz);
-            sender.sendMessage(OK + "Bajo tus pies: " + (below == null ? "desconocido" : below.getId()));
-            sender.sendMessage(OK + "En tus pies: " + (feet == null ? "desconocido" : feet.getId()));
+            int px = player.blockX();
+            int py = player.blockY();
+            int pz = player.blockZ();
+            World level = player.world();
+            Blk below = level.block(px, py - 1, pz);
+            Blk feet = level.block(px, py, pz);
+            sender.send(OK + "Posición: " + px + ", " + py + ", " + pz);
+            sender.send(OK + "Bajo tus pies: " + (below == null ? "desconocido" : below.id()));
+            sender.send(OK + "En tus pies: " + (feet == null ? "desconocido" : feet.id()));
             return true;
         }
     }
 
     /** //itemid: muestra el id del item que tienes en la mano (y su metadato y nombre, si los tiene). */
-    public static final class ItemIdCommand extends Command {
+    public static final class ItemIdCommand extends CommandBase {
         public ItemIdCommand() {
             super("/itemid", "Muestra el id del item que tienes en la mano", "//itemid");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
-            Item hand = player.getInventory().getItemInMainHand();
-            if (hand == null || hand.isNull()) {
+            String[] lines = player.heldItemLines();
+            if (lines.length == 0) {
                 sendError(sender, "No tienes ningún item en la mano.");
                 return true;
             }
-            sender.sendMessage(OK + "Id: " + hand.getId());
-            sender.sendMessage(OK + "ID numérica (runtime): " + hand.getRuntimeId());
-            if (hand.isBlock()) {
-                sender.sendMessage(OK + "Id del bloque: " + hand.getBlockId());
-            }
-            if (hand.getDamage() != 0) {
-                sender.sendMessage(OK + "Metadato (daño): " + hand.getDamage());
-            }
-            if (hand.hasCustomName()) {
-                sender.sendMessage(OK + "Nombre personalizado: " + hand.getCustomName());
+            for (String line : lines) {
+                sender.send(OK + line);
             }
             return true;
         }
     }
 
     /** Ejecuta una operación que no depende de la selección y la guarda en el historial. */
-    private static void applyEdit(CommandSender sender, Player player, java.util.function.Supplier<Edit> op,
+    private static void applyEdit(Actor sender, PlayerRef player, java.util.function.Supplier<Edit> op,
             String summary) {
-        if (BatchJobs.isRunning(player.getName())) {
+        if (BatchJobs.isRunning(player.name())) {
             sendError(sender, BUSY);
             return;
         }
         try {
             Edit edit = op.get();
-            History.push(player.getName(), edit);
-            sender.sendMessage(OK + fmt(edit.changed()) + " " + summary + " (revisados " + fmt(edit.scanned()) + ")");
+            History.push(player.name(), edit);
+            sender.send(OK + fmt(edit.changed()) + " " + summary + " (revisados " + fmt(edit.scanned()) + ")");
         } catch (IllegalArgumentException e) {
             sendError(sender, e.getMessage());
         } catch (RuntimeException e) {
@@ -2596,7 +2579,7 @@ public final class Commands {
     // ---------- esquemas ----------
 
     /** //schem y //schematic: save, load, list, delete. */
-    public static final class SchemCommand extends Command {
+    public static final class SchemCommand extends CommandBase {
         private static final String USAGE =
                 "//%s <save|load|list|delete> [nombre[.schematic|.schem]] [bloque_reparacion]";
 
@@ -2605,18 +2588,18 @@ public final class Commands {
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            Player player = requirePlayer(sender);
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
             if (player == null) {
                 return true;
             }
-            File dataFolder = FastAsyncWorldEditPNX.INSTANCE.getDataFolder();
+            File dataFolder = new File(Platform.host().pluginFolder());
             String action = args.length > 0 ? args[0].toLowerCase(Locale.ROOT) : "";
             try {
                 switch (action) {
                     case "list" -> {
                         List<String> names = Schematics.list(dataFolder);
-                        sender.sendMessage(names.isEmpty()
+                        sender.send(names.isEmpty()
                                 ? OK + "No hay esquemas guardados."
                                 : OK + "Esquemas: " + String.join(", ", names));
                     }
@@ -2625,19 +2608,19 @@ public final class Commands {
                         if (name == null) {
                             return true;
                         }
-                        Optional<Clipboard.Clip> clip = Clipboard.get(player.getName());
+                        Optional<Clipboard.Clip> clip = Clipboard.get(player.name());
                         if (clip.isEmpty()) {
                             sendError(sender, "El portapapeles está vacío. Usa //copy o //cut primero.");
                             return true;
                         }
                         Schematics.SaveResult result = Schematics.save(Schematics.file(dataFolder, name), clip.get());
-                        sender.sendMessage(OK + "Esquema '" + name + ".schematic' guardado ("
+                        sender.send(OK + "Esquema '" + name + ".schematic' guardado ("
                                 + fmt(clip.get().volume()) + " bloques).");
                         if (result.replacedWithStone() > 0) {
                             sendError(sender, fmt(result.replacedWithStone())
                                     + " bloques no tienen equivalente en el formato clásico y se guardaron como piedra.");
                         }
-                        sender.sendMessage(OK + "Aviso: no se guardan orientación, estados de bloque, inventarios de cofres, "
+                        sender.send(OK + "Aviso: no se guardan orientación, estados de bloque, inventarios de cofres, "
                                 + "textos de carteles ni entidades.");
                     }
                     case "load" -> {
@@ -2663,17 +2646,17 @@ public final class Commands {
                             return true;
                         }
                         String fixInput = args.length > 2 ? args[2] : RegionEditor.DEFAULT_FIX_BLOCK;
-                        Block fix = RegionEditor.resolve(fixInput);
+                        Blk fix = RegionEditor.resolve(fixInput);
                         if (fix == null) {
                             sendError(sender, "El bloque de reparación no existe en PNX: " + fixInput);
                             return true;
                         }
                         Schematics.LoadResult result = Schematics.load(file, fix);
-                        Clipboard.set(player.getName(), result.clip());
-                        sender.sendMessage(OK + "Esquema '" + file.getFileName() + "' cargado desde "
+                        Clipboard.set(player.name(), result.clip());
+                        sender.send(OK + "Esquema '" + file.getFileName() + "' cargado desde "
                                 + result.format() + " en el portapapeles ("
                                 + fmt(result.clip().volume()) + " bloques). Usa //paste para pegarlo.");
-                        sender.sendMessage(OK + "Aviso: el portapapeles actual no restaura orientación, estados, "
+                        sender.send(OK + "Aviso: el portapapeles actual no restaura orientación, estados, "
                                 + "inventarios de cofres, textos de carteles ni entidades.");
                         if (result.repaired() > 0) {
                             String ids = String.join(", ", result.unknownIds().stream().limit(10).toList());
@@ -2689,11 +2672,11 @@ public final class Commands {
                         }
                         boolean classicDeleted = Files.deleteIfExists(Schematics.file(dataFolder, name));
                         boolean spongeDeleted = Files.deleteIfExists(Schematics.spongeFile(dataFolder, name));
-                        sender.sendMessage(classicDeleted || spongeDeleted
+                        sender.send(classicDeleted || spongeDeleted
                                 ? OK + "Esquema '" + name + "' borrado."
                                 : ERR + "No existe el esquema '" + name + "'.");
                     }
-                    default -> sender.sendMessage(ERR + "Uso: " + String.format(USAGE, commandLabel));
+                    default -> sender.send(ERR + "Uso: " + String.format(USAGE, commandLabel));
                 }
             } catch (IOException e) {
                 sendError(sender, "Error al leer o escribir el esquema: " + e.getMessage());
@@ -2702,7 +2685,7 @@ public final class Commands {
         }
 
         /** Acepta un nombre con o sin extensión, pero evita rutas fuera de schematic/. */
-        private static String requireName(CommandSender sender, String[] args) {
+        private static String requireName(Actor sender, String[] args) {
             if (args.length < 2) {
                 sendError(sender, "Falta el nombre del esquema.");
                 return null;
@@ -2724,81 +2707,81 @@ public final class Commands {
 
     // ---------- ayuda ----------
 
-    public static final class FaweHelpCommand extends Command {
+    public static final class FaweHelpCommand extends CommandBase {
         public FaweHelpCommand() {
             super("/fawehelp", "Lista los comandos de FastAsyncWorldEdit-PNX", "//fawehelp");
         }
 
         @Override
-        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            sender.sendMessage(OK + "Comandos disponibles:");
-            sender.sendMessage("  //pos1, //pos2 - marcar la selección");
-            sender.sendMessage("  //size - tamaño de la selección");
-            sender.sendMessage("  //set <bloque> - rellenar la selección");
-            sender.sendMessage("  //replace [de] <a> - reemplazar bloques (de: bloque, lista, *, !bloque; a: bloque o 50%bloque,50%otro)");
-            sender.sendMessage("  //walls <bloque> - paredes laterales");
-            sender.sendMessage("  //count <bloque> - contar bloques");
-            sender.sendMessage("  //fixblock [-t] [bloque] - reparar bloques rotos: id original, vecinos o cobblestone (-t: solo árboles)");
-            sender.sendMessage("  //worldfix [-s] [mundo] - analizar un mundo (o la selección con -s) y listar los bloques rotos (no cambia nada)");
-            sender.sendMessage("  //worldfix [mundo] fix [bloque] - reparar los bloques rotos de todo el mundo (sin bloque: nombre original o cobblestone; //undo lo deshace)");
-            sender.sendMessage("  //copy, //cut, //paste - portapapeles");
-            sender.sendMessage("  //undo [n] - deshacer la última operación (o las n últimas)");
-            sender.sendMessage("  //redo [n] - rehacer la última operación deshecha (o las n últimas)");
-            sender.sendMessage("  //replacenear <radio> [de] <a> - reemplazar bloques en un cubo alrededor de ti");
-            sender.sendMessage("  //rotate <90|180|270> - girar el portapapeles");
-            sender.sendMessage("  //flipclip <x|y|z> - voltear el portapapeles");
-            sender.sendMessage("  //clearclipboard - borrar el portapapeles");
-            sender.sendMessage("  //extinguish [radio] - apagar fuego alrededor de ti (radio 20 por defecto)");
-            sender.sendMessage("  //snow [radio] - capas de nieve sobre la superficie alrededor de ti (radio 10 por defecto)");
-            sender.sendMessage("  //smooth [iteraciones] - suavizar la superficie de la selección");
-            sender.sendMessage("  //pyramid <bloque> [tamaño] - pirámide centrada en ti (tamaño 5 por defecto)");
-            sender.sendMessage("  //thaw [radio] - derretir hielo y quitar nieve alrededor de ti (radio 10 por defecto)");
-            sender.sendMessage("  //clearhistory - borrar el historial de //undo y //redo");
-            sender.sendMessage("  //cancel - cancelar la operación por lotes en curso");
-            sender.sendMessage("  //hsphere <bloque> [radio] - esfera hueca centrada en ti (radio 3 por defecto)");
-            sender.sendMessage("  //hcyl <bloque> [radio] - cilindro hueco centrado en ti (radio 3 por defecto)");
-            sender.sendMessage("  //cone <bloque> [radio] [altura] - cono con la base a tus pies (5 y 10 por defecto)");
-            sender.sendMessage("  //outline <bloque> - bloques en las aristas de la selección");
-            sender.sendMessage("  //torus <bloque> [radio mayor] [radio menor] - dona horizontal centrada en ti (5 y 2 por defecto)");
-            sender.sendMessage("  //removenear <bloque> [radio] - quitar un tipo de bloque alrededor de ti (radio 10 por defecto)");
-            sender.sendMessage("  //cube <bloque> [radio] - cubo sólido centrado en ti (radio 3 por defecto)");
-            sender.sendMessage("  //hcube <bloque> [radio] - cubo hueco centrado en ti (radio 3 por defecto)");
-            sender.sendMessage("  //dome <bloque> [radio] - cúpula sólida sobre tus pies (radio 5 por defecto)");
-            sender.sendMessage("  //ring <bloque> [radio] - anillo plano a tu altura, grosor 1 (radio 5 por defecto)");
-            sender.sendMessage("  //hpyramid <bloque> [tamaño] - pirámide hueca centrada en ti (tamaño 5 por defecto)");
-            sender.sendMessage("  //erase - pone aire en toda la selección");
-            sender.sendMessage("  //top <bloque> - llena la capa superior de la selección");
-            sender.sendMessage("  //bottom <bloque> - llena la capa inferior de la selección");
-            sender.sendMessage("  //scatter <bloque> <porcentaje> [radio] - esparce bloques al azar en el aire (radio 5 por defecto)");
-            sender.sendMessage("  //info - muestra tu posición y el bloque bajo tus pies");
-            sender.sendMessage("  //itemid - muestra el id del item en la mano (texto, numérica, bloque, metadato y nombre)");
-            sender.sendMessage("  //fawehelp - muestra esta lista");
-            sender.sendMessage("  //move <cantidad> <n|s|e|w|u|d> - mover la selección");
-            sender.sendMessage("  //stack <cantidad> <n|s|e|w|u|d> - repetir la selección");
-            sender.sendMessage("  //overlay <bloque> - poner un bloque sobre la superficie");
-            sender.sendMessage("  //distr - tipos de bloque de la selección");
-            sender.sendMessage("  //removeabove|removebelow <capas> - borrar capas encima o debajo");
-            sender.sendMessage("  //drain [radio] - quitar agua y lava alrededor");
-            sender.sendMessage("  //naturalize - césped, tierra y piedra por columna");
-            sender.sendMessage("  //green - tierra expuesta al cielo se vuelve césped");
-            sender.sendMessage("  //fill <bloque> [radio] [profundidad] - rellena huecos bajo tu posición");
-            sender.sendMessage("  //wand - hacha de selección (click izquierdo = pos1, derecho = pos2)");
-            sender.sendMessage("  //sphere, //cyl <bloque> [radio] - esfera o cilindro en tu posición");
-            sender.sendMessage("  //hollow - vaciar el interior de la selección");
-            sender.sendMessage("  //flip <x|y|z> - reflejar la selección");
-            sender.sendMessage("  //up [-f] [-n] <distancia> - subir (cristal bajo los pies; -n sin cristal, -f vuelo)");
-            sender.sendMessage("  /mv create <nombre> void [bloque] - crear un mundo vacío con un bloque en el centro");
-            sender.sendMessage("  /mv create <nombre> trapping chunk [bloque] - crear un mundo con el chunk (0, 0) lleno de bedrock hasta y=-1");
-            sender.sendMessage("  /mv tp <mundo> - ir al spawn de un mundo (lo carga si está en worlds/)");
-            sender.sendMessage("  //symmetry <1|2|3|off> - simetría: 1 norte-sur, 2 este-oeste, 3 los cuatro; clic derecho fija el centro");
-            sender.sendMessage("  //expand|contract <cantidad> <n|s|e|w|u|d> - agranda o reduce la selección");
-            sender.sendMessage("  //shift <cantidad> <n|s|e|w|u|d> - mueve la selección sin mover bloques");
-            sender.sendMessage("  //desel - quita la selección");
-            sender.sendMessage("  //center <bloque> - coloca un bloque en el centro de la selección");
-            sender.sendMessage("  //faces <bloque> - caras completas de la selección (laterales, techo y suelo)");
-            sender.sendMessage("  //line <bloque> - línea de bloques entre pos1 y pos2");
-            sender.sendMessage("  //brush <bloque> [radio] [esfera|cilindro|cubo] - brocha (clic derecho)");
-            sender.sendMessage("  //schem save|load|list|delete <nombre> - esquemas (también //schematic)");
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            sender.send(OK + "Comandos disponibles:");
+            sender.send("  //pos1, //pos2 - marcar la selección");
+            sender.send("  //size - tamaño de la selección");
+            sender.send("  //set <bloque> - rellenar la selección");
+            sender.send("  //replace [de] <a> - reemplazar bloques (de: bloque, lista, *, !bloque; a: bloque o 50%bloque,50%otro)");
+            sender.send("  //walls <bloque> - paredes laterales");
+            sender.send("  //count <bloque> - contar bloques");
+            sender.send("  //fixblock [-t] [bloque] - reparar bloques rotos: id original, vecinos o cobblestone (-t: solo árboles)");
+            sender.send("  //worldfix [-s] [mundo] - analizar un mundo (o la selección con -s) y listar los bloques rotos (no cambia nada)");
+            sender.send("  //worldfix [mundo] fix [bloque] - reparar los bloques rotos de todo el mundo (sin bloque: nombre original o cobblestone; //undo lo deshace)");
+            sender.send("  //copy, //cut, //paste - portapapeles");
+            sender.send("  //undo [n] - deshacer la última operación (o las n últimas)");
+            sender.send("  //redo [n] - rehacer la última operación deshecha (o las n últimas)");
+            sender.send("  //replacenear <radio> [de] <a> - reemplazar bloques en un cubo alrededor de ti");
+            sender.send("  //rotate <90|180|270> - girar el portapapeles");
+            sender.send("  //flipclip <x|y|z> - voltear el portapapeles");
+            sender.send("  //clearclipboard - borrar el portapapeles");
+            sender.send("  //extinguish [radio] - apagar fuego alrededor de ti (radio 20 por defecto)");
+            sender.send("  //snow [radio] - capas de nieve sobre la superficie alrededor de ti (radio 10 por defecto)");
+            sender.send("  //smooth [iteraciones] - suavizar la superficie de la selección");
+            sender.send("  //pyramid <bloque> [tamaño] - pirámide centrada en ti (tamaño 5 por defecto)");
+            sender.send("  //thaw [radio] - derretir hielo y quitar nieve alrededor de ti (radio 10 por defecto)");
+            sender.send("  //clearhistory - borrar el historial de //undo y //redo");
+            sender.send("  //cancel - cancelar la operación por lotes en curso");
+            sender.send("  //hsphere <bloque> [radio] - esfera hueca centrada en ti (radio 3 por defecto)");
+            sender.send("  //hcyl <bloque> [radio] - cilindro hueco centrado en ti (radio 3 por defecto)");
+            sender.send("  //cone <bloque> [radio] [altura] - cono con la base a tus pies (5 y 10 por defecto)");
+            sender.send("  //outline <bloque> - bloques en las aristas de la selección");
+            sender.send("  //torus <bloque> [radio mayor] [radio menor] - dona horizontal centrada en ti (5 y 2 por defecto)");
+            sender.send("  //removenear <bloque> [radio] - quitar un tipo de bloque alrededor de ti (radio 10 por defecto)");
+            sender.send("  //cube <bloque> [radio] - cubo sólido centrado en ti (radio 3 por defecto)");
+            sender.send("  //hcube <bloque> [radio] - cubo hueco centrado en ti (radio 3 por defecto)");
+            sender.send("  //dome <bloque> [radio] - cúpula sólida sobre tus pies (radio 5 por defecto)");
+            sender.send("  //ring <bloque> [radio] - anillo plano a tu altura, grosor 1 (radio 5 por defecto)");
+            sender.send("  //hpyramid <bloque> [tamaño] - pirámide hueca centrada en ti (tamaño 5 por defecto)");
+            sender.send("  //erase - pone aire en toda la selección");
+            sender.send("  //top <bloque> - llena la capa superior de la selección");
+            sender.send("  //bottom <bloque> - llena la capa inferior de la selección");
+            sender.send("  //scatter <bloque> <porcentaje> [radio] - esparce bloques al azar en el aire (radio 5 por defecto)");
+            sender.send("  //info - muestra tu posición y el bloque bajo tus pies");
+            sender.send("  //itemid - muestra el id del item en la mano (texto, numérica, bloque, metadato y nombre)");
+            sender.send("  //fawehelp - muestra esta lista");
+            sender.send("  //move <cantidad> <n|s|e|w|u|d> - mover la selección");
+            sender.send("  //stack <cantidad> <n|s|e|w|u|d> - repetir la selección");
+            sender.send("  //overlay <bloque> - poner un bloque sobre la superficie");
+            sender.send("  //distr - tipos de bloque de la selección");
+            sender.send("  //removeabove|removebelow <capas> - borrar capas encima o debajo");
+            sender.send("  //drain [radio] - quitar agua y lava alrededor");
+            sender.send("  //naturalize - césped, tierra y piedra por columna");
+            sender.send("  //green - tierra expuesta al cielo se vuelve césped");
+            sender.send("  //fill <bloque> [radio] [profundidad] - rellena huecos bajo tu posición");
+            sender.send("  //wand - hacha de selección (click izquierdo = pos1, derecho = pos2)");
+            sender.send("  //sphere, //cyl <bloque> [radio] - esfera o cilindro en tu posición");
+            sender.send("  //hollow - vaciar el interior de la selección");
+            sender.send("  //flip <x|y|z> - reflejar la selección");
+            sender.send("  //up [-f] [-n] <distancia> - subir (cristal bajo los pies; -n sin cristal, -f vuelo)");
+            sender.send("  /mv create <nombre> void [bloque] - crear un mundo vacío con un bloque en el centro");
+            sender.send("  /mv create <nombre> trapping chunk [bloque] - crear un mundo con el chunk (0, 0) lleno de bedrock hasta y=-1");
+            sender.send("  /mv tp <mundo> - ir al spawn de un mundo (lo carga si está en worlds/)");
+            sender.send("  //symmetry <1|2|3|off> - simetría: 1 norte-sur, 2 este-oeste, 3 los cuatro; clic derecho fija el centro");
+            sender.send("  //expand|contract <cantidad> <n|s|e|w|u|d> - agranda o reduce la selección");
+            sender.send("  //shift <cantidad> <n|s|e|w|u|d> - mueve la selección sin mover bloques");
+            sender.send("  //desel - quita la selección");
+            sender.send("  //center <bloque> - coloca un bloque en el centro de la selección");
+            sender.send("  //faces <bloque> - caras completas de la selección (laterales, techo y suelo)");
+            sender.send("  //line <bloque> - línea de bloques entre pos1 y pos2");
+            sender.send("  //brush <bloque> [radio] [esfera|cilindro|cubo] - brocha (clic derecho)");
+            sender.send("  //schem save|load|list|delete <nombre> - esquemas (también //schematic)");
             return true;
         }
     }

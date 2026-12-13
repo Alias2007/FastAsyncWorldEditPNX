@@ -2,7 +2,7 @@ package com.fastasyncworldedit.pnx;
 
 import com.fastasyncworldedit.pnx.RegionEditor.Change;
 import com.fastasyncworldedit.pnx.RegionEditor.Edit;
-import org.powernukkitx.level.Level;
+import com.fastasyncworldedit.pnx.platform.*;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -32,7 +32,7 @@ public final class Symmetry {
     }
 
     /** Centro del espejo: bloque marcado con el clic y ejes de reflexión del modo elegido. */
-    public record Anchor(Level level, int x, int y, int z, List<Axis> axes) {
+    public record Anchor(World level, int x, int y, int z, List<Axis> axes) {
     }
 
     private static final Map<String, List<Axis>> PENDING = new ConcurrentHashMap<>();
@@ -97,7 +97,7 @@ public final class Symmetry {
      * Puntos donde aplicar una operación centrada en (x, y, z): el original y, si la simetría está activa en ese
      * mundo, sus reflejos según el modo. Los puntos sobre el plano no se duplican.
      */
-    public static List<int[]> centers(String player, Level level, int x, int y, int z) {
+    public static List<int[]> centers(String player, World level, int x, int y, int z) {
         List<int[]> out = new ArrayList<>();
         out.add(new int[]{x, y, z});
         Anchor anchor = ANCHORS.get(player);
@@ -131,7 +131,7 @@ public final class Symmetry {
      * Une varias ediciones en una sola para el historial. Si dos operaciones tocan el mismo bloque, se conserva
      * el primer estado anterior, para que //undo restaure el original.
      */
-    public static Edit merge(Level level, List<Edit> edits) {
+    public static Edit merge(World level, List<Edit> edits) {
         Map<String, Change> first = new LinkedHashMap<>();
         long scanned = 0;
         for (Edit edit : edits) {

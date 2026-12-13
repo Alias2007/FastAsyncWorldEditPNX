@@ -1,14 +1,8 @@
 package com.fastasyncworldedit.pnx;
 
-import org.powernukkitx.Server;
-import org.powernukkitx.block.Block;
-import org.powernukkitx.level.DimensionEnum;
-import org.powernukkitx.level.Level;
-import org.powernukkitx.level.format.LevelConfig;
+import com.fastasyncworldedit.pnx.platform.*;
 
 import java.io.File;
-import java.util.HashMap;
-import java.util.Map;
 
 /** Creación de mundos vacíos: {@code /mv create <nombre> void [bloque]} y {@code trapping chunk}. */
 final class Worlds {
@@ -87,29 +81,25 @@ final class Worlds {
      * @return null si se creó, o el mensaje de error
      */
     static String create(String name, String blockInput, boolean fullChunk) {
-        Block block = RegionEditor.resolve(blockInput);
+        Blk block = RegionEditor.resolve(blockInput);
         if (block == null) {
             return "No existe el bloque " + blockInput + ".";
         }
-        Server server = Server.getInstance();
-        if (server.getLevelByName(name) != null
-                || new File(server.getDataPath(), "worlds/" + name).exists()) {
+        Host host = Platform.host();
+        if (host.world(name) != null || new File(host.dataFolder(), "worlds/" + name).exists()) {
             return "Ya existe un mundo llamado " + name + ".";
         }
-        Map<Integer, LevelConfig.GeneratorConfig> generators = new HashMap<>(1);
-        generators.put(0, new LevelConfig.GeneratorConfig("void", 0L, false,
-                LevelConfig.AntiXrayMode.LOW, true, DimensionEnum.OVERWORLD.getDimensionData(), Map.of()));
-        if (!server.generateLevel(name, new LevelConfig("leveldb", true, generators))) {
+        if (!host.createVoidWorld(name)) {
             return "No se pudo crear el mundo " + name + ".";
         }
-        Level level = server.getLevelByName(name);
+        World level = host.world(name);
         if (level == null) {
             return "El mundo " + name + " se creó, pero no se pudo cargar.";
         }
         if (fullChunk) {
             return fillChunk(level, block);
         }
-        level.setBlock(0, CENTER_Y, 0, block, true, false);
+        level.setBlock(0, CENTER_Y, 0, block);
         return null;
     }
 
@@ -118,8 +108,8 @@ final class Worlds {
      *
      * @return null si todos los bloques se colocaron, o el aviso con la cantidad que falló
      */
-    private static String fillChunk(Level level, Block block) {
-        RegionEditor.prepareChunk(level, 0, 0);
+    private static String fillChunk(World level, Blk block) {
+        level.prepareChunk(0, 0);
         long[] failed = new long[1];
         for (int x = 0; x < 16; x++) {
             for (int z = 0; z < 16; z++) {

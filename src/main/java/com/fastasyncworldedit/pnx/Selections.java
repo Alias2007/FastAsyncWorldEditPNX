@@ -1,6 +1,6 @@
 package com.fastasyncworldedit.pnx;
 
-import org.powernukkitx.level.Level;
+import com.fastasyncworldedit.pnx.platform.*;
 
 import java.util.Map;
 import java.util.Optional;
@@ -17,13 +17,13 @@ public final class Selections {
     private Selections() {
     }
 
-    public record Point(Level level, int x, int y, int z) {
+    public record Point(World level, int x, int y, int z) {
     }
 
     /**
      * Caja alineada a los ejes, con mínimos y máximos inclusivos.
      */
-    public record Region(Level level, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+    public record Region(World level, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
 
         static Region of(Point a, Point b) {
             return new Region(

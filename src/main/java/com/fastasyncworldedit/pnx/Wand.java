@@ -1,6 +1,7 @@
 package com.fastasyncworldedit.pnx;
 
-import org.powernukkitx.item.Item;
+import com.fastasyncworldedit.pnx.platform.Interact;
+import com.fastasyncworldedit.pnx.platform.PlayerRef;
 
 /**
  * La hacha de selección (//wand). Se identifica por su id y su nombre personalizado.
@@ -13,16 +14,13 @@ public final class Wand {
     private Wand() {
     }
 
-    public static Item create() {
-        Item item = Item.get(ITEM_ID);
-        item.setCustomName(NAME);
-        return item;
+    /** Le da al jugador la hacha de selección. Devuelve false si no entró en el inventario. */
+    public static boolean give(PlayerRef player) {
+        return player.give(ITEM_ID, NAME);
     }
 
-    public static boolean isWand(Item item) {
-        return item != null && !item.isNull()
-                && ITEM_ID.equals(item.getId())
-                && item.hasCustomName()
-                && NAME.equals(item.getCustomName());
+    /** True si el ítem en la mano del clic es la hacha de selección. */
+    public static boolean isWand(Interact event) {
+        return ITEM_ID.equals(event.itemId()) && NAME.equals(event.itemName());
     }
 }

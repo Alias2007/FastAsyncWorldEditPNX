@@ -1,11 +1,12 @@
 package com.fastasyncworldedit.pnx;
 
-import org.powernukkitx.Server;
-import org.powernukkitx.block.Block;
-import org.powernukkitx.command.CommandSender;
-import org.powernukkitx.level.Level;
-import org.powernukkitx.scheduler.AsyncTask;
-import org.powernukkitx.scheduler.TaskHandler;
+import com.fastasyncworldedit.pnx.platform.Actor;
+import com.fastasyncworldedit.pnx.platform.Blk;
+import com.fastasyncworldedit.pnx.platform.ChunkStore;
+import com.fastasyncworldedit.pnx.platform.Host;
+import com.fastasyncworldedit.pnx.platform.Platform;
+import com.fastasyncworldedit.pnx.platform.Scheduler;
+import com.fastasyncworldedit.pnx.platform.World;
 
 import java.io.File;
 import java.io.IOException;
@@ -21,119 +22,104 @@ import java.util.Set;
 /**
  * /mv load &lt;mundo&gt;. Detecta el formato de worlds/&lt;mundo&gt;:
  * <ul>
- *     <li>Bedrock (carpeta db/, LevelDB): se carga el mundo tal cual; PNX lee cada chunk al entrar, así que nada
- *     se pierde ni se convierte. Se cuenta cuántos chunks guardados tiene para confirmarlo.</li>
- *     <li>Java (carpeta region/ con archivos .mca): se crea un mundo PNX nuevo, &lt;mundo&gt;_pnx, y los chunks se
+ *     <li>Bedrock (carpeta db/, LevelDB): se carga el mundo tal cual; el servidor lee cada chunk al entrar, así que
+ *     nada se pierde ni se convierte. Se cuenta cuántos chunks guardados tiene para confirmarlo.</li>
+ *     <li>Java (carpeta region/ con archivos .mca): se crea un mundo nuevo, &lt;mundo&gt;_pnx, y los chunks se
  *     convierten de a poco por tick. El mundo Java original no se toca.</li>
  * </ul>
  */
-final class WorldLoad {
+public final class WorldLoad {
 
-    /** Sufijo del mundo PNX que sale de convertir un mundo Java. */
+    /** Sufijo del mundo nuevo que sale de convertir un mundo Java. */
     static final String SUFFIX = "_pnx";
-    /** Bloque que reemplaza a los que no tienen equivalente en PNX: el mismo que //fixblock. */
+    /** Bloque que reemplaza a los que no tienen equivalente en el servidor: el mismo que //fixblock. */
     private static final String UNKNOWN_BLOCK = RegionEditor.DEFAULT_FIX_BLOCK;
     private static final int TOP_UNKNOWN = 5;
 
     private static final Set<String> ACTIVE = new HashSet<>();
 
     /** Punto de entrada de /mv load &lt;mundo&gt;. */
-    static void start(CommandSender sender, String name) {
-        Server server = Server.getInstance();
-        File world = new File(server.getDataPath(), "worlds/" + name);
+    static void start(Actor sender, String name) {
+        Host host = Platform.host();
+        File world = new File(host.dataFolder(), "worlds/" + name);
         if (new File(world, "db").isDirectory()) {
-            loadBedrock(sender, server, name);
+            loadBedrock(sender, host, name);
             return;
         }
         File region = new File(world, "region");
         File[] files = region.listFiles((dir, file) -> file.endsWith(".mca"));
         if (files != null && files.length > 0) {
-            convertJava(sender, server, name, region);
+            convertJava(sender, host, name, region);
             return;
         }
-        sender.sendMessage(Commands.ERR + "No encontré el mundo " + name + " en worlds/: no tiene db/ (Bedrock) ni "
+        sender.send(Commands.ERR + "No encontré el mundo " + name + " en worlds/: no tiene db/ (Bedrock) ni "
                 + "region/*.mca (Java).");
     }
 
-    private static void loadBedrock(CommandSender sender, Server server, String name) {
-        if (server.getLevelByName(name) == null) {
-            server.loadLevel(name);
+    private static void loadBedrock(Actor sender, Host host, String name) {
+        if (host.world(name) == null) {
+            host.loadWorld(name);
         }
-        Level level = server.getLevelByName(name);
+        World level = host.world(name);
         if (level == null) {
-            sender.sendMessage(Commands.ERR + "No se pudo cargar el mundo " + name + ".");
+            sender.send(Commands.ERR + "No se pudo cargar el mundo " + name + ".");
             return;
         }
-        server.getScheduler().scheduleAsyncTask(new AsyncTask() {
-            private long[] found;
-            private String error;
-
-            @Override
-            public void onRun() {
-                try {
-                    found = WorldScan.listStoredChunks(level.getProvider());
-                } catch (ReflectiveOperationException | RuntimeException e) {
-                    error = e.toString();
-                }
+        long[][] listed = new long[1][];
+        String[] error = new String[1];
+        host.scheduler().async(() -> {
+            try {
+                listed[0] = level.chunks().stored();
+            } catch (Exception e) {
+                error[0] = e.toString();
             }
-
-            @Override
-            public void onCompletion(Server s) {
-                if (error != null) {
-                    sender.sendMessage(Commands.OK + "Mundo " + name + " cargado. No pude contar sus chunks: " + error);
-                    return;
-                }
-                sender.sendMessage(Commands.OK + "Mundo " + name + " cargado con " + Commands.fmt(found.length)
-                        + " chunks guardados. Teletransportate con /mv tp " + name + ".");
+        }, () -> {
+            if (error[0] != null) {
+                sender.send(Commands.OK + "Mundo " + name + " cargado. No pude contar sus chunks: " + error[0]);
+                return;
             }
+            sender.send(Commands.OK + "Mundo " + name + " cargado con " + Commands.fmt(listed[0].length)
+                    + " chunks guardados. Teletransportate con /mv tp " + name + ".");
         });
     }
 
-    private static void convertJava(CommandSender sender, Server server, String name, File regionDir) {
+    private static void convertJava(Actor sender, Host host, String name, File regionDir) {
         String target = name + SUFFIX;
-        if (!Worlds.validName(target) || server.getLevelByName(target) != null
-                || new File(server.getDataPath(), "worlds/" + target).exists()) {
-            sender.sendMessage(Commands.ERR + "Ya existe el mundo " + target + ". Usá /mv tp " + target + ".");
+        if (!Worlds.validName(target) || host.world(target) != null
+                || new File(host.dataFolder(), "worlds/" + target).exists()) {
+            sender.send(Commands.ERR + "Ya existe el mundo " + target + ". Usá /mv tp " + target + ".");
             return;
         }
         if (!ACTIVE.add(name)) {
-            sender.sendMessage(Commands.ERR + "Ya hay una conversión en curso del mundo " + name + ".");
+            sender.send(Commands.ERR + "Ya hay una conversión en curso del mundo " + name + ".");
             return;
         }
         String error = Worlds.create(target, "minecraft:air", false);
-        Level level = server.getLevelByName(target);
+        World level = host.world(target);
         if (error != null || level == null) {
             ACTIVE.remove(name);
-            sender.sendMessage(Commands.ERR + (error != null ? error : "No se pudo cargar " + target + "."));
+            sender.send(Commands.ERR + (error != null ? error : "No se pudo cargar " + target + "."));
             return;
         }
-        sender.sendMessage(Commands.OK + "Convirtiendo " + name + " a PNX como " + target + ": listando chunks...");
-        server.getScheduler().scheduleAsyncTask(new AsyncTask() {
-            private long[] found;
-            private String listError;
-
-            @Override
-            public void onRun() {
-                try {
-                    found = listJavaChunks(regionDir);
-                } catch (IOException | RuntimeException e) {
-                    listError = e.toString();
-                }
+        sender.send(Commands.OK + "Convirtiendo " + name + " a un mundo nuevo " + target + ": listando chunks...");
+        long[][] listed = new long[1][];
+        String[] listError = new String[1];
+        host.scheduler().async(() -> {
+            try {
+                listed[0] = listJavaChunks(regionDir);
+            } catch (IOException | RuntimeException e) {
+                listError[0] = e.toString();
             }
-
-            @Override
-            public void onCompletion(Server s) {
-                if (listError != null) {
-                    ACTIVE.remove(name);
-                    sender.sendMessage(Commands.ERR + "No se pudo leer " + name + ": " + listError);
-                    return;
-                }
-                WorldLoad job = new WorldLoad(sender, name, target, level, regionDir, found);
-                sender.sendMessage(Commands.OK + "Convirtiendo " + Commands.fmt(found.length) + " chunks de " + name
-                        + "...");
-                job.handler = Server.getInstance().getScheduler()
-                        .scheduleRepeatingTask(job::tick, 1, false);
+        }, () -> {
+            if (listError[0] != null) {
+                ACTIVE.remove(name);
+                sender.send(Commands.ERR + "No se pudo leer " + name + ": " + listError[0]);
+                return;
             }
+            WorldLoad job = new WorldLoad(sender, name, target, level, regionDir, listed[0]);
+            sender.send(Commands.OK + "Convirtiendo " + Commands.fmt(listed[0].length) + " chunks de " + name
+                    + "...");
+            job.handle = host.scheduler().repeat(job::tick);
         });
     }
 
@@ -185,13 +171,14 @@ final class WorldLoad {
         }
     }
 
-    private final CommandSender sender;
+    private final Actor sender;
     private final String source;
     private final String target;
-    private final Level level;
+    private final World level;
+    private final ChunkStore chunks;
     private final File regionDir;
-    private final long[] chunks;
-    private final Block fallbackBlock;
+    private final long[] found;
+    private final Blk fallbackBlock;
     private final Map<String, Long> unknown = new HashMap<>();
     private final Writer writer = new Writer();
     private final long[] failed = new long[1];
@@ -202,15 +189,16 @@ final class WorldLoad {
     private int regionX;
     private int regionZ;
     private long lastReport = System.nanoTime();
-    private TaskHandler handler;
+    private Scheduler.TaskHandle handle;
 
-    private WorldLoad(CommandSender sender, String source, String target, Level level, File regionDir, long[] chunks) {
+    private WorldLoad(Actor sender, String source, String target, World level, File regionDir, long[] found) {
         this.sender = sender;
         this.source = source;
         this.target = target;
         this.level = level;
+        this.chunks = level.chunks();
         this.regionDir = regionDir;
-        this.chunks = chunks;
+        this.found = found;
         this.fallbackBlock = RegionEditor.resolve(UNKNOWN_BLOCK);
     }
 
@@ -218,20 +206,20 @@ final class WorldLoad {
     private void tick() {
         try {
             long deadline = System.nanoTime() + WorldScan.TICK_BUDGET_NANOS;
-            while (next < chunks.length && System.nanoTime() < deadline) {
-                convert(chunks[next]);
+            while (next < found.length && System.nanoTime() < deadline) {
+                convert(found[next]);
                 next++;
             }
-            if (next >= chunks.length) {
+            if (next >= found.length) {
                 finish(null);
                 return;
             }
             long now = System.nanoTime();
             if (now - lastReport >= WorldScan.PROGRESS_EVERY_NANOS) {
                 lastReport = now;
-                long percent = (long) next * 100 / chunks.length;
-                sender.sendMessage(Commands.OK + "Convirtiendo " + next + " de " + chunks.length + " chunks ("
-                        + percent + "%).");
+                long percent = (long) next * 100 / found.length;
+                sender.send(Commands.OK + "Convirtiendo " + next + " de " + found.length + " chunks (" + percent
+                        + "%).");
             }
         } catch (RuntimeException e) {
             finish("La conversión se detuvo: " + e);
@@ -253,17 +241,17 @@ final class WorldLoad {
             skipped++;
             return;
         }
-        RegionEditor.prepareChunk(level, cx, cz);
+        level.prepareChunk(cx, cz);
         writer.chunkX = cx;
         writer.chunkZ = cz;
         Anvil.decode(root, writer);
         try {
-            level.getProvider().saveChunk(cx, cz);
+            chunks.save(cx, cz);
         } catch (RuntimeException e) {
             failed[0]++;
         }
         // Se descarga para no acumular el mundo entero en memoria; ya quedó guardado.
-        level.getProvider().unloadChunk(cx, cz, true);
+        chunks.unload(cx, cz, true);
         converted++;
     }
 
@@ -291,21 +279,21 @@ final class WorldLoad {
 
     private void finish(String error) {
         closeRegion();
-        if (handler != null) {
-            handler.cancel();
+        if (handle != null) {
+            handle.cancel();
         }
         ACTIVE.remove(source);
         if (error != null) {
-            sender.sendMessage(Commands.ERR + error);
+            sender.send(Commands.ERR + error);
             return;
         }
-        sender.sendMessage(Commands.OK + "Mundo " + target + " listo: " + Commands.fmt(converted) + " chunks convertidos, "
+        sender.send(Commands.OK + "Mundo " + target + " listo: " + Commands.fmt(converted) + " chunks convertidos, "
                 + skipped + " no se pudieron leer, " + Commands.fmt(failed[0]) + " bloques no se pudieron colocar.");
         if (!unknown.isEmpty()) {
-            sender.sendMessage(Commands.OK + "Bloques sin equivalente en PNX, puestos como " + UNKNOWN_BLOCK + ": "
+            sender.send(Commands.OK + "Bloques sin equivalente en el servidor, puestos como " + UNKNOWN_BLOCK + ": "
                     + topUnknown());
         }
-        sender.sendMessage(Commands.OK + "Teletransportate con /mv tp " + target + ".");
+        sender.send(Commands.OK + "Teletransportate con /mv tp " + target + ".");
     }
 
     private String topUnknown() {
@@ -324,26 +312,28 @@ final class WorldLoad {
         return out.toString();
     }
 
-    /** Recibe los bloques de un chunk y los escribe en el mundo PNX de destino. */
+    /** Recibe los bloques de un chunk y los escribe en el mundo de destino. */
     private final class Writer implements Anvil.Sink {
         int chunkX;
         int chunkZ;
 
         @Override
-        public void place(int x, int y, int z, Block block) {
-            if (!level.isYInRange(y)) {
+        public void place(int x, int y, int z, Blk block) {
+            if (!level.inYRange(y)) {
                 failed[0]++;
                 return;
             }
             try {
-                level.setBlock(chunkX * 16 + x, y, chunkZ * 16 + z, block.clone(), false, false);
+                if (!level.setBlock(chunkX * 16 + x, y, chunkZ * 16 + z, block)) {
+                    failed[0]++;
+                }
             } catch (RuntimeException e) {
                 failed[0]++;
             }
         }
 
         @Override
-        public Block fallback() {
+        public Blk fallback() {
             return fallbackBlock;
         }
 

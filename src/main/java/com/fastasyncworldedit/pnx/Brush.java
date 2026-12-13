@@ -1,9 +1,7 @@
 package com.fastasyncworldedit.pnx;
 
 import com.fastasyncworldedit.pnx.RegionEditor.Edit;
-import org.powernukkitx.block.Block;
-import org.powernukkitx.item.Item;
-import org.powernukkitx.level.Level;
+import com.fastasyncworldedit.pnx.platform.*;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -60,17 +58,14 @@ public final class Brush {
         return Optional.ofNullable(SETTINGS.get(player));
     }
 
-    public static Item createTool() {
-        Item item = Item.get(ITEM_ID);
-        item.setCustomName(NAME);
-        return item;
+    /** Le da al jugador la brocha. Devuelve false si no entró en el inventario. */
+    public static boolean give(PlayerRef player) {
+        return player.give(ITEM_ID, NAME);
     }
 
-    public static boolean isTool(Item item) {
-        return item != null && !item.isNull()
-                && ITEM_ID.equals(item.getId())
-                && item.hasCustomName()
-                && NAME.equals(item.getCustomName());
+    /** True si el ítem en la mano del clic es la brocha. */
+    public static boolean isTool(Interact event) {
+        return ITEM_ID.equals(event.itemId()) && NAME.equals(event.itemName());
     }
 
     /**
@@ -78,7 +73,7 @@ public final class Brush {
      *
      * @return la operación, para poder deshacerla
      */
-    public static Edit apply(Level level, int cx, int cy, int cz, Settings settings, Block template) {
+    public static Edit apply(World level, int cx, int cy, int cz, Settings settings, Blk template) {
         int r = settings.radius();
         long side = 2L * r + 1;
         if (side * side * side > RegionEditor.MAX_VOLUME) {

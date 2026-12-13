@@ -1,6 +1,6 @@
 package com.fastasyncworldedit.pnx;
 
-import org.powernukkitx.block.Block;
+import com.fastasyncworldedit.pnx.platform.*;
 
 import java.io.File;
 import java.io.IOException;
@@ -93,9 +93,9 @@ public final class Schematics {
         for (int y = 0; y < clip.sizeY(); y++) {
             for (int z = 0; z < clip.sizeZ(); z++) {
                 for (int x = 0; x < clip.sizeX(); x++) {
-                    Block block = clip.blockAt((x * clip.sizeY() + y) * clip.sizeZ() + z);
-                    int legacyId = block == null ? 0 : toLegacyId(block.getId());
-                    int legacyData = block == null ? 0 : toLegacyData(block.getId());
+                    Blk block = clip.blockAt((x * clip.sizeY() + y) * clip.sizeZ() + z);
+                    int legacyId = block == null ? 0 : toLegacyId(block.id());
+                    int legacyData = block == null ? 0 : toLegacyData(block.id());
                     if (block != null && legacyId < 0) {
                         legacyId = 1;
                         legacyData = 0;
@@ -128,7 +128,7 @@ public final class Schematics {
      * Carga el formato por su estructura NBT, no solo por la extensión.
      * Acepta MCEdit .schematic y Sponge .schem v2/v3 (comprimidos o NBT sin comprimir).
      */
-    public static LoadResult load(Path file, Block fallback) throws IOException {
+    public static LoadResult load(Path file, Blk fallback) throws IOException {
         Map<String, Object> root = NbtIO.read(file);
         // Sponge v3 especifica un compound "Schematic" dentro del compound NBT raíz.
         // También aceptamos los archivos comunes cuyo compound de datos es la propia raíz.
@@ -165,7 +165,7 @@ public final class Schematics {
         throw new IOException("NBT no reconocido: no es un .schematic MCEdit ni un .schem Sponge v2/v3");
     }
 
-    private static LoadResult loadMcEdit(Map<String, Object> root, Block fallback) throws IOException {
+    private static LoadResult loadMcEdit(Map<String, Object> root, Blk fallback) throws IOException {
         int sx = number(root.get("Width"), "Width");
         int sy = number(root.get("Height"), "Height");
         int sz = number(root.get("Length"), "Length");
@@ -192,7 +192,7 @@ public final class Schematics {
             }
         }
         Clipboard.Cells cells = Clipboard.Cells.of(total, distinct + 1);
-        List<Block> palette = new ArrayList<>();
+        List<Blk> palette = new ArrayList<>();
         palette.add(null);
         int[] slotByKey = new int[1 << 16];
         boolean[] unresolved = new boolean[1 << 16];
@@ -206,7 +206,7 @@ public final class Schematics {
                     if (slotByKey[key] == 0) {
                         int id = key >> 4;
                         int metadata = key & 0x0f;
-                        Block resolved = resolveJava(id, metadata);
+                        Blk resolved = resolveJava(id, metadata);
                         if (resolved == null) {
                             String unknownId = "legacy:" + id + ":" + metadata;
                             if (!unknown.contains(unknownId)) {
@@ -227,7 +227,7 @@ public final class Schematics {
             }
         }
         return new LoadResult(new Clipboard.Clip(sx, sy, sz, offX, offY, offZ,
-                palette.toArray(new Block[0]), cells),
+                palette.toArray(new Blk[0]), cells),
                 repaired, List.copyOf(unknown), "MCEdit .schematic");
     }
 
@@ -244,7 +244,7 @@ public final class Schematics {
     }
 
     private static LoadResult loadSponge(Map<String, Object> root, Map<String, Object> palette,
-            byte[] encoded, Block fallback) throws IOException {
+            byte[] encoded, Blk fallback) throws IOException {
         int sx = unsignedDimension(root.get("Width"), "Width");
         int sy = unsignedDimension(root.get("Height"), "Height");
         int sz = unsignedDimension(root.get("Length"), "Length");
@@ -276,7 +276,7 @@ public final class Schematics {
         // Cada entrada de la paleta del archivo se resuelve una sola vez. En el portapapeles el índice 0 es vacío,
         // así que la entrada del archivo i se guarda como slotByPaletteIndex[i].
         Clipboard.Cells cells = Clipboard.Cells.of((int) volume, ids.length + 1);
-        List<Block> clipPalette = new ArrayList<>();
+        List<Blk> clipPalette = new ArrayList<>();
         clipPalette.add(null);
         List<String> unknown = new ArrayList<>();
         long repaired = 0;
@@ -294,7 +294,7 @@ public final class Schematics {
                     }
                     if (slotByPaletteIndex[paletteIndex] == 0) {
                         String id = ids[paletteIndex];
-                        Block resolved = resolveSponge(keys[paletteIndex]);
+                        Blk resolved = resolveSponge(keys[paletteIndex]);
                         if (resolved == null) {
                             if (!unknown.contains(id)) {
                                 unknown.add(id);
@@ -316,7 +316,7 @@ public final class Schematics {
             throw new IOException("BlockData tiene bytes sobrantes o datos mal formados");
         }
         return new LoadResult(new Clipboard.Clip(sx, sy, sz, offset[0], offset[1], offset[2],
-                clipPalette.toArray(new Block[0]), cells), repaired, List.copyOf(unknown), "Sponge .schem");
+                clipPalette.toArray(new Blk[0]), cells), repaired, List.copyOf(unknown), "Sponge .schem");
     }
 
     private static int readVarInt(byte[] data, int[] cursor) throws IOException {
@@ -468,12 +468,12 @@ public final class Schematics {
     }
 
     /** Bloque de un id numérico de Java pre-1.13 con su metadato, o null si no hay equivalente en PNX. */
-    static Block javaBlock(int id, int metadata) {
+    static Blk javaBlock(int id, int metadata) {
         return resolveJava(id, metadata);
     }
 
     /** Bloque de un id numérico de Java pre-1.13, o null si ningún candidato está registrado en PNX. */
-    private static Block resolveJava(int id, int metadata) {
+    private static Blk resolveJava(int id, int metadata) {
         String picked = LegacyNames.firstRegistered(LegacyNames.javaCandidates(id, metadata), LegacyNames.REGISTERED);
         return picked == null ? null : RegionEditor.resolve(picked);
     }
@@ -482,7 +482,7 @@ public final class Schematics {
      * Bloque de una entrada de paleta Sponge. Primero el nombre tal cual; si no está en PNX, los nombres
      * de Bedrock o de Java 1.13-1.16 con sus estados (madera, color, variante).
      */
-    private static Block resolveSponge(String key) {
+    private static Blk resolveSponge(String key) {
         String picked = LegacyNames.repairFor(normalizeBlockState(key), LegacyNames.stateMap(key));
         return picked == null ? null : RegionEditor.resolve(picked);
     }

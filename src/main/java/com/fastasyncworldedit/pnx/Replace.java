@@ -1,7 +1,6 @@
 package com.fastasyncworldedit.pnx;
 
-import org.powernukkitx.block.Block;
-import org.powernukkitx.block.BlockUnknown;
+import com.fastasyncworldedit.pnx.platform.*;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -35,11 +34,11 @@ public final class Replace {
             this.negate = negate;
         }
 
-        public boolean matches(Block block) {
-            if (block == null || block instanceof BlockUnknown) {
+        public boolean matches(Blk block) {
+            if (block == null || block.unknown()) {
                 return false;
             }
-            String id = block.getId();
+            String id = block.id();
             boolean hit = any ? !RegionEditor.AIR.equals(id) : ids.contains(id);
             return negate != hit;
         }
@@ -47,12 +46,12 @@ public final class Replace {
 
     /** Con qué bloques se reemplaza, con su peso aleatorio. */
     public static final class BlockPattern {
-        private final Block[] blocks;
+        private final Blk[] blocks;
         private final double[] cumulative;
         private final double total;
 
-        BlockPattern(List<Block> blocks, List<Double> weights) {
-            this.blocks = blocks.toArray(new Block[0]);
+        BlockPattern(List<Blk> blocks, List<Double> weights) {
+            this.blocks = blocks.toArray(new Blk[0]);
             this.cumulative = new double[weights.size()];
             double sum = 0;
             for (int i = 0; i < weights.size(); i++) {
@@ -63,7 +62,7 @@ public final class Replace {
         }
 
         /** Elige un bloque según los pesos. */
-        public Block pick() {
+        public Blk pick() {
             if (blocks.length == 1) {
                 return blocks[0];
             }
@@ -145,10 +144,10 @@ public final class Replace {
         if (unspecified > 0 && remainingEach <= 0) {
             throw new IllegalArgumentException("No queda porcentaje para los bloques sin %.");
         }
-        List<Block> blocks = new ArrayList<>();
+        List<Blk> blocks = new ArrayList<>();
         List<Double> weights = new ArrayList<>();
         for (int i = 0; i < n; i++) {
-            Block block = RegionEditor.resolve(ids[i]);
+            Blk block = RegionEditor.resolve(ids[i]);
             if (block == null) {
                 throw new IllegalArgumentException("Bloque desconocido para PNX: " + ids[i]);
             }

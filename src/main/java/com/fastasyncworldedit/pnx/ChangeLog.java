@@ -1,6 +1,6 @@
 package com.fastasyncworldedit.pnx;
 
-import org.powernukkitx.block.Block;
+import com.fastasyncworldedit.pnx.platform.*;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -36,7 +36,7 @@ public final class ChangeLog implements Iterable<RegionEditor.Change> {
 
     private final boolean unique;
     private final List<RegionEditor.Change> memory = new ArrayList<>();
-    private final List<Block> palette = new ArrayList<>();
+    private final List<Blk> palette = new ArrayList<>();
     private final Map<Long, Integer> paletteIndex = new HashMap<>();
     private long lastKey = Long.MIN_VALUE;
     private int lastIndex = -1;
@@ -214,9 +214,9 @@ public final class ChangeLog implements Iterable<RegionEditor.Change> {
 
     private void writeRecord(RegionEditor.Change change) throws IOException {
         int index = -1;
-        Block before = change.before();
+        Blk before = change.before();
         if (before != null) {
-            long key = ((long) before.getRuntimeId() << 32) ^ (Objects.hashCode(before.getId()) & 0xFFFFFFFFL);
+            long key = ((long) before.runtimeKey() << 32) ^ (Objects.hashCode(before.id()) & 0xFFFFFFFFL);
             if (key == lastKey) {
                 index = lastIndex;
             } else {
