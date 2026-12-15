@@ -12,20 +12,25 @@ import java.util.Map;
 
 final class NukkitMotBlocks implements Blocks {
     private final Map<String, Integer> ids = new HashMap<>();
+    private final Map<Integer, String> names = new HashMap<>();
 
     NukkitMotBlocks() {
         for (Field field : BlockID.class.getFields()) {
             try {
                 if (Modifier.isStatic(field.getModifiers()) && field.getType() == int.class) {
-                    String key = field.getName().toLowerCase(Locale.ROOT).replace('_', ' ');
-                    ids.put(normalize(key), field.getInt(null));
+                    int id = field.getInt(null);
+                    String key = normalize(field.getName());
+                    ids.putIfAbsent(key, id);
+                    names.putIfAbsent(id, key);
                 }
             } catch (ReflectiveOperationException ignored) { }
         }
         for (int id = 0; id < 512; id++) {
             Block block = Block.get(id);
             if (block != null && !block.getClass().getSimpleName().contains("Unknown")) {
-                ids.putIfAbsent(normalize(block.getName()), id);
+                String key = normalize(block.getName());
+                ids.putIfAbsent(key, id);
+                names.putIfAbsent(id, key);
             }
         }
     }
@@ -39,7 +44,7 @@ final class NukkitMotBlocks implements Blocks {
     @Override public String canonicalId(String input) {
         if (input == null) return null;
         String key = normalize(input);
-        return ids.containsKey(key) ? "minecraft:" + key : null;
+        return ids.containsKey(key) ? "minecraft:" + names.get(ids.get(key)) : null;
     }
 
     @Override public Blk get(String canonicalId) {
@@ -47,7 +52,7 @@ final class NukkitMotBlocks implements Blocks {
         Integer id = ids.get(normalize(canonicalId));
         if (id == null) return null;
         Block block = Block.get(id);
-        return block == null ? null : new NukkitMotBlk(block);
+        return block == null ? null : new NukkitMotBlk(block, names.get(id));
     }
 
     @Override public boolean registered(String id) {
@@ -58,10 +63,25 @@ final class NukkitMotBlocks implements Blocks {
         try {
             Class<?> type = Class.forName("cn.nukkit.item.ItemID");
             String key = normalize(input).toUpperCase(Locale.ROOT);
-            Field field = type.getField(key);
-            return field.getInt(null);
+            return type.getField(key).getInt(null);
         } catch (ReflectiveOperationException ex) {
             return -1;
         }
+    }
+
+    static String itemName(int id) {
+        try {
+            Class<?> type = Class.forName("cn.nukkit.item.ItemID");
+            for (Field field : type.getFields()) {
+                if (field.getType() == int.class && field.getInt(null) == id) {
+                    return normalize(field.getName());
+                }
+            }
+        } catch (ReflectiveOperationException ignored) { }
+        return "legacy_" + id;
+    }
+
+    static String blockName(int id) {
+        return "minecraft:" + new NukkitMotBlocks().names.getOrDefault(id, "legacy_" + id);
     }
 }
