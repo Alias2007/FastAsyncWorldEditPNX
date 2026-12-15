@@ -19,13 +19,21 @@ public final class BatchJob {
     /** Tiempo máximo por tick dedicado a esta operación. */
     public static final long TICK_BUDGET_NANOS = 20_000_000L;
 
-    /** Un bloque deseado en una posición. Si {@code block} es null, esa posición no se toca. */
-    public record Target(int x, int y, int z, Blk block) {
+    /** Un bloque deseado en una posición y capa. Si {@code block} es null, esa posición no se toca. */
+    public record Target(int x, int y, int z, int layer, Blk block) {
+        public Target(int x, int y, int z, Blk block) {
+            this(x, y, z, 0, block);
+        }
     }
 
     /** Regla de una caja: el bloque que debe quedar en la posición, o null para no tocarla. */
     public interface Rule {
         Blk at(World level, int x, int y, int z);
+    }
+
+    /** Regla de reparación que también recibe la capa del bloque. */
+    public interface LayerRule {
+        Blk at(World level, int x, int y, int z, int layer);
     }
 
     /** Origen de las posiciones que procesa el trabajo. */
@@ -97,12 +105,13 @@ public final class BatchJob {
      * @param treeOnly solo los bloques pegados a un tronco, madera u hoja conocidos (se reconocen por sus vecinos)
      */
     public static BatchJob fixBroken(Region region, Blk explicit, Blk fallback, boolean treeOnly) {
-        return box(region, (level, x, y, z) -> {
-            Blk broken = read(level, x, y, z);
+        Blk air = RegionEditor.resolve(RegionEditor.AIR);
+        return layeredBox(region, (level, x, y, z, layer) -> {
+            Blk broken = read(level, x, y, z, layer);
             if (!RegionEditor.isBroken(broken)) {
                 return null;
             }
-            if (treeOnly && !touchesTree(level, x, y, z)) {
+            if (treeOnly && (layer != 0 || !touchesTree(level, x, y, z))) {
                 return null;
             }
             if (explicit != null) {
@@ -112,8 +121,11 @@ public final class BatchJob {
             if (original != null) {
                 return original;
             }
-            Blk neighbour = dominantNeighbour(level, x, y, z);
-            return neighbour != null ? neighbour : fallback;
+            Blk neighbour = dominantNeighbour(level, x, y, z, layer);
+            if (neighbour != null) {
+                return neighbour;
+            }
+            return layer == 0 ? fallback : air;
         });
     }
 
@@ -163,12 +175,17 @@ public final class BatchJob {
 
     /** El bloque válido que más se repite entre las seis caras. Aire y bloques rotos no cuentan. */
     static Blk dominantNeighbour(World level, int x, int y, int z) {
+        return dominantNeighbour(level, x, y, z, 0);
+    }
+
+    /** El bloque válido más repetido entre las seis caras de la misma capa. */
+    static Blk dominantNeighbour(World level, int x, int y, int z, int layer) {
         int[][] faces = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
         java.util.Map<String, Integer> counts = new java.util.HashMap<>();
         Blk best = null;
         int bestCount = 0;
         for (int[] f : faces) {
-            Blk b = read(level, x + f[0], y + f[1], z + f[2]);
+            Blk b = read(level, x + f[0], y + f[1], z + f[2], layer);
             if (b == null || RegionEditor.isBroken(b) || RegionEditor.AIR.equals(b.id())) {
                 continue;
             }
@@ -203,6 +220,10 @@ public final class BatchJob {
 
     private static BatchJob box(Region region, Rule rule) {
         return new BatchJob(region.level(), new BoxSource(region, rule));
+    }
+
+    private static BatchJob layeredBox(Region region, LayerRule rule) {
+        return new BatchJob(region.level(), new LayeredBoxSource(region, rule));
     }
 
     /**
@@ -306,26 +327,30 @@ public final class BatchJob {
             lastCz = cz;
             RegionEditor.prepareChunk(level, cx, cz);
         }
-        Blk current = read(level, target.x(), target.y(), target.z());
+        Blk current = read(level, target.x(), target.y(), target.z(), target.layer());
         boolean wrote;
         try {
-            // direct=false: ver RegionEditor.placeAt. Los paquetes se agrupan por chunk al final del tick.
-            wrote = level.setBlock(target.x(), target.y(), target.z(), target.block());
+            // direct=false: los paquetes se agrupan por chunk al final del tick.
+            wrote = level.setBlock(target.x(), target.y(), target.z(), target.layer(), target.block());
         } catch (RuntimeException ignored) {
-            // Igual que RegionEditor.placeAt: un bloque que no se puede escribir se omite y se cuenta.
             failed++;
             return;
         }
         if (wrote) {
-            log.add(new RegionEditor.Change(target.x(), target.y(), target.z(),
+            log.add(new RegionEditor.Change(target.x(), target.y(), target.z(), target.layer(),
                     current == null ? null : current));
         }
     }
 
-    /** Lee un bloque. Devuelve null si el nivel no lo puede leer. */
+    /** Lee la capa principal. Devuelve null si el nivel no la puede leer. */
     static Blk read(World level, int x, int y, int z) {
+        return read(level, x, y, z, 0);
+    }
+
+    /** Lee una capa concreta. Devuelve null si el nivel no la puede leer. */
+    static Blk read(World level, int x, int y, int z, int layer) {
         try {
-            return level.block(x, y, z);
+            return level.block(x, y, z, layer);
         } catch (RuntimeException e) {
             return null;
         }
@@ -369,6 +394,64 @@ public final class BatchJob {
                 }
             }
             return new Target(cx, cy, cz, block);
+        }
+
+        @Override
+        public long total() {
+            return total;
+        }
+
+        @Override
+        public boolean uniquePositions() {
+            return true;
+        }
+    }
+
+    /** Recorre todas las posiciones y capas admitidas por el mundo para reparar bloques. */
+    private static final class LayeredBoxSource implements Source {
+        private final Region region;
+        private final LayerRule rule;
+        private final int maxLayer;
+        private final long total;
+        private int x;
+        private int y;
+        private int z;
+        private int layer;
+        private boolean done;
+
+        LayeredBoxSource(Region region, LayerRule rule) {
+            this.region = region;
+            this.rule = rule;
+            this.maxLayer = Math.max(0, region.level().maxBlockLayer());
+            this.total = Math.multiplyExact(region.volume(), (long) maxLayer + 1L);
+            this.x = region.minX();
+            this.y = region.minY();
+            this.z = region.minZ();
+        }
+
+        @Override
+        public Target next() {
+            if (done) {
+                return null;
+            }
+            int cx = x;
+            int cy = y;
+            int cz = z;
+            int currentLayer = layer;
+            Blk block = rule.at(region.level(), cx, cy, cz, currentLayer);
+            if (++layer > maxLayer) {
+                layer = 0;
+                if (++z > region.maxZ()) {
+                    z = region.minZ();
+                    if (++y > region.maxY()) {
+                        y = region.minY();
+                        if (++x > region.maxX()) {
+                            done = true;
+                        }
+                    }
+                }
+            }
+            return new Target(cx, cy, cz, currentLayer, block);
         }
 
         @Override
@@ -455,7 +538,7 @@ public final class BatchJob {
                 return null;
             }
             RegionEditor.Change change = changes.next();
-            return new Target(change.x(), change.y(), change.z(), change.before());
+            return new Target(change.x(), change.y(), change.z(), change.layer(), change.before());
         }
 
         @Override
