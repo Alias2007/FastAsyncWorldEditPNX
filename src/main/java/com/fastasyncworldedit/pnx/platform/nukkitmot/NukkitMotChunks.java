@@ -103,7 +103,7 @@ final class NukkitMotChunks implements ChunkStore {
     }
 
     private long[] storedAnvil() throws Exception {
-        File regionDir = new File(provider.getRegionPath(), "region");
+        File regionDir = new File(provider.getPath(), "region");
         File[] files = regionDir.listFiles((dir, name) -> REGION_NAME.matcher(name).matches());
         if (files == null || files.length == 0) return new long[0];
 
