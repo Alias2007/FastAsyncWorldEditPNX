@@ -21,6 +21,10 @@ public final class Wand {
 
     /** True si el ítem en la mano del clic es la hacha de selección. */
     public static boolean isWand(Interact event) {
-        return ITEM_ID.equals(event.itemId()) && NAME.equals(event.itemName());
+        // El nombre personalizado puede no llegar en algunos eventos de interacción.
+        // El ID identifica el tipo de herramienta; el nombre se usa como validación
+        // adicional cuando el servidor sí lo entrega.
+        return ITEM_ID.equals(event.itemId())
+                && (event.itemName() == null || NAME.equals(event.itemName()));
     }
 }
