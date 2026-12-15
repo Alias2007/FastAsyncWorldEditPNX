@@ -168,7 +168,7 @@ public final class WorldScan {
                                     continue;
                                 }
 
-                                String name = BatchJob.originalName(block);
+                                String name = block.diagnosticId();
                                 counts.merge(name == null ? "(sin nombre)" : name, 1L, Long::sum);
                                 if (fix) {
                                     Blk replacement = replacementFor(block, wx, wy, wz, layer);
