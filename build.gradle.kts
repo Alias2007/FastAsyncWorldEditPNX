@@ -7,6 +7,8 @@ version = "0.1.0"
 description = "FastAsyncWorldEdit para Nukkit-MOT 1.26.60-R1"
 
 repositories {
+    // Espejo de Maven Central para evitar rate limits del endpoint principal en CI.
+    maven("https://maven-central.storage-download.googleapis.com/maven2/")
     mavenCentral()
     maven("https://repo.lanink.cn/repository/maven-public/")
 }
