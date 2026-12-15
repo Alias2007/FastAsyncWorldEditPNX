@@ -12,6 +12,11 @@ final class NukkitMotBlk implements Blk {
     Block handle() { return block; }
 
     @Override public String id() { return NukkitMotBlocks.blockName(block.getId()); }
+    @Override public String diagnosticId() {
+        return unknown()
+                ? id() + " [id=" + block.getId() + ", meta=" + block.getDamage() + "]"
+                : id() + " [id=" + block.getId() + "]";
+    }
     @Override public Map<String, String> states() { return Collections.emptyMap(); }
     @Override public boolean unknown() {
         return block instanceof BlockUnknown
