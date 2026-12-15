@@ -4,17 +4,43 @@ import cn.nukkit.block.Block;
 import cn.nukkit.block.BlockID;
 import com.fastasyncworldedit.pnx.platform.Blk;
 import com.fastasyncworldedit.pnx.platform.Blocks;
+
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 
+/**
+ * Adaptador del registro real de bloques de Nukkit-MOT.
+ *
+ * BlockID solo contiene nombres/alias legacy y no es una lista completa de los bloques
+ * disponibles. La fuente de verdad es Block.list, inicializada por el propio servidor.
+ */
 final class NukkitMotBlocks implements Blocks {
     private static final Map<String, Integer> IDS = new HashMap<>();
     private static final Map<Integer, String> NAMES = new HashMap<>();
 
     static {
+        refreshRegistry();
+    }
+
+    NukkitMotBlocks() {
+        // El servidor inicializa Block.list antes de habilitar los plugins. Repetir el
+        // descubrimiento aquí también cubre registros inicializados durante el arranque.
+        refreshRegistry();
+    }
+
+    /**
+     * Reconstruye los nombres a partir del registro de Nukkit-MOT completo, sin el límite
+     * artificial de 512 IDs. Block.list contiene una entrada por cada ID registrado.
+     */
+    private static synchronized void refreshRegistry() {
+        IDS.clear();
+        NAMES.clear();
+
+        // Primero cargamos los alias legacy para que sigan funcionando comandos como
+        // "grass", "planks" o "wood_stairs".
         for (Field field : BlockID.class.getFields()) {
             try {
                 if (Modifier.isStatic(field.getModifiers()) && field.getType() == int.class) {
@@ -23,22 +49,45 @@ final class NukkitMotBlocks implements Blocks {
                     IDS.putIfAbsent(key, id);
                     NAMES.putIfAbsent(id, key);
                 }
-            } catch (ReflectiveOperationException ignored) { }
+            } catch (ReflectiveOperationException ignored) {
+                // Un alias no accesible no debe impedir registrar los demás bloques.
+            }
         }
-        for (int id = 0; id < 512; id++) {
-            Block block = Block.get(id);
-            if (block != null && !block.getClass().getSimpleName().contains("Unknown")) {
+
+        // Block.list es el registro que Nukkit-MOT construye desde sus clases Block.
+        // Iteramos toda su longitud: los IDs modernos superan ampliamente 511.
+        Class<?>[] registered = Block.list;
+        if (registered == null) {
+            return;
+        }
+
+        for (int id = 0; id < registered.length; id++) {
+            if (registered[id] == null) {
+                continue;
+            }
+            try {
+                Block block = Block.get(id);
+                if (block == null || block instanceof cn.nukkit.block.BlockUnknown) {
+                    continue;
+                }
                 String key = normalize(block.getName());
+                if (key.isEmpty() || key.equals("unknown")) {
+                    continue;
+                }
                 IDS.putIfAbsent(key, id);
-                NAMES.putIfAbsent(id, key);
+                // El nombre real del bloque tiene prioridad sobre un alias legacy.
+                NAMES.put(id, key);
+            } catch (RuntimeException ignored) {
+                // Un bloque defectuoso aislado no debe excluir el resto del registro.
             }
         }
     }
 
-    NukkitMotBlocks() { }
-
     static String normalize(String name) {
-        String s = name.toLowerCase(Locale.ROOT).replace("minecraft:", "")
+        if (name == null) {
+            return "";
+        }
+        String s = name.toLowerCase(Locale.ROOT).trim().replace("minecraft:", "")
                 .replace(' ', '_').replace('-', '_');
         return s.startsWith("block_") ? s.substring(6) : s;
     }
@@ -47,23 +96,51 @@ final class NukkitMotBlocks implements Blocks {
         return "minecraft:" + NAMES.getOrDefault(id, "legacy_" + id);
     }
 
-    @Override public String canonicalId(String input) {
-        if (input == null) return null;
+    @Override
+    public String canonicalId(String input) {
+        if (input == null) {
+            return null;
+        }
         String key = normalize(input);
         Integer id = IDS.get(key);
+        if (id == null) {
+            // Permite resolver nombres añadidos al registro después de cargar este plugin.
+            refreshRegistry();
+            id = IDS.get(key);
+        }
         return id == null ? null : blockName(id);
     }
 
-    @Override public Blk get(String canonicalId) {
-        if (canonicalId == null) return null;
-        Integer id = IDS.get(normalize(canonicalId));
-        if (id == null) return null;
+    @Override
+    public Blk get(String canonicalId) {
+        if (canonicalId == null) {
+            return null;
+        }
+        String key = normalize(canonicalId);
+        Integer id = IDS.get(key);
+        if (id == null) {
+            refreshRegistry();
+            id = IDS.get(key);
+        }
+        if (id == null) {
+            return null;
+        }
         Block block = Block.get(id);
-        return block == null ? null : new NukkitMotBlk(block);
+        return block == null || block instanceof cn.nukkit.block.BlockUnknown
+                ? null : new NukkitMotBlk(block);
     }
 
-    @Override public boolean registered(String id) {
-        return id != null && IDS.containsKey(normalize(id));
+    @Override
+    public boolean registered(String id) {
+        if (id == null) {
+            return false;
+        }
+        String key = normalize(id);
+        if (IDS.containsKey(key)) {
+            return true;
+        }
+        refreshRegistry();
+        return IDS.containsKey(key);
     }
 
     static int itemId(String input) {
@@ -84,7 +161,9 @@ final class NukkitMotBlocks implements Blocks {
                     return normalize(field.getName());
                 }
             }
-        } catch (ReflectiveOperationException ignored) { }
+        } catch (ReflectiveOperationException ignored) {
+            // Se usa el ID numérico cuando no existe un nombre legacy.
+        }
         return "legacy_" + id;
     }
 }
