@@ -1,7 +1,7 @@
 package com.fastasyncworldedit.pnx.platform.nukkitmot;
 
 import cn.nukkit.level.Level;
-import cn.nukkit.level.format.FullChunk;
+import cn.nukkit.level.format.generic.BaseFullChunk;
 import com.fastasyncworldedit.pnx.platform.ChunkStore;
 
 final class NukkitMotChunks implements ChunkStore {
@@ -12,7 +12,7 @@ final class NukkitMotChunks implements ChunkStore {
     @Override public boolean isLoaded(int x, int z) { return level.isChunkLoaded(x, z); }
 
     @Override public int[] nonEmptySections(int x, int z) {
-        FullChunk chunk = level.getChunk(x, z, false);
+        BaseFullChunk chunk = level.getChunk(x, z, false);
         if (chunk == null) return null;
         int min = level.getMinBlockY() >> 4;
         int max = level.getMaxBlockY() >> 4;
@@ -32,7 +32,13 @@ final class NukkitMotChunks implements ChunkStore {
     }
 
     @Override public long[] stored() {
-        // Nukkit-MOT no expone el índice persistente de chunks mediante la misma API que PNX.
-        return new long[0];
+        java.util.Map<Long, ? extends cn.nukkit.level.format.FullChunk> loaded =
+                level.getProvider().getLoadedChunks();
+        long[] result = new long[loaded.size()];
+        int index = 0;
+        for (cn.nukkit.level.format.FullChunk chunk : loaded.values()) {
+            result[index++] = com.fastasyncworldedit.pnx.WorldScan.pack(chunk.getX(), chunk.getZ());
+        }
+        return result;
     }
 }
