@@ -117,7 +117,7 @@ final class NukkitMotBlocks implements Blocks {
             if (id < 0) return null;
             Block block = Block.get(id);
             return block == null || block instanceof cn.nukkit.block.BlockUnknown ? null : id;
-        } catch (NumberFormatException | RuntimeException ignored) {
+        } catch (RuntimeException ignored) {
             return null;
         }
     }
@@ -197,6 +197,9 @@ final class NukkitMotBlocks implements Blocks {
     }
 
     static String itemName(int id) {
+        if (id == 271) {
+            return "wooden_axe";
+        }
         try {
             Class<?> type = Class.forName("cn.nukkit.item.ItemID");
             for (Field field : type.getFields()) {
