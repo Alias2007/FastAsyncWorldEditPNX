@@ -20,7 +20,9 @@ final class NukkitMotEvents implements Listener {
             case RIGHT_CLICK_BLOCK -> Interact.Action.RIGHT_CLICK_BLOCK;
             default -> Interact.Action.OTHER;
         };
-        Item item = event.getItem();
+        // En Nukkit-MOT, getItem() puede representar el objeto del evento y no siempre
+        // refleja el slot seleccionado. La selección debe leer el objeto real de la mano.
+        Item item = event.getPlayer().getInventory().getItemInHand();
         String itemId = item == null || item.isNull() ? null : "minecraft:" + NukkitMotBlocks.itemName(item.getId());
         String itemName = item == null || item.isNull() || !item.hasCustomName() ? null : item.getCustomName();
         BlockFace face = event.getFace();
