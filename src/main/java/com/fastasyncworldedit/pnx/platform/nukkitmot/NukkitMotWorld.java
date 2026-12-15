@@ -35,11 +35,12 @@ public final class NukkitMotWorld implements World {
         // which otherwise hides the original corrupt ID from the scanner.
         int fullId = chunk.getFullBlock(x & 0x0f, y, z & 0x0f, layer);
         int rawId = fullId >> Block.DATA_BITS;
+        int expectedId = rawId < 0 ? 255 - rawId : rawId;
         int rawMeta = fullId & Block.DATA_MASK;
         Block block = level.getBlock(x, y, z, layer, false);
         if (block == null) return null;
-        if (block.getId() != rawId || block.getDamage() != rawMeta) {
-            return new NukkitMotBlk(new BlockUnknown(rawId, rawMeta));
+        if (block.getId() != expectedId || block.getDamage() != rawMeta) {
+            return new NukkitMotBlk(new BlockUnknown(expectedId, rawMeta));
         }
         return new NukkitMotBlk(block);
     }
