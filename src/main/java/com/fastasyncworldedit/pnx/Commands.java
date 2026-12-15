@@ -407,7 +407,7 @@ public final class Commands {
             if (diagnosticSuffix >= 0) {
                 blockId = blockId.substring(0, diagnosticSuffix);
             }
-            if (RegionEditor.canonicalId(blockId) != null) {
+            if (Platform.host().blocks().registered(blockId)) {
                 state = diagnosticSuffix >= 0
                         ? "ID registrado en Nukkit-MOT; estado/meta inválido"
                         : "registrado en Nukkit-MOT";
