@@ -1,8 +1,8 @@
-name: FastAsyncWorldEditPNX
-main: com.fastasyncworldedit.pnx.FastAsyncWorldEditPNX
+name: FastAsyncWorldEditNukkitMOT
+main: com.fastasyncworldedit.pnx.FastAsyncWorldEditNukkitMOT
 version: "0.1.0"
-api: ["3.0.8"]
+api: ["1.0.0"]
 load: POSTWORLD
 author: Alias2007
-description: Herramientas de edición de mundo (pos1, pos2, set, fixblock) para PowerNukkitX
+description: Herramientas de edición de mundo para Nukkit-MOT 1.26.60-R1
 prefix: FAWE
