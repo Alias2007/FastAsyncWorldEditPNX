@@ -72,7 +72,8 @@ final class NukkitMotChunks implements ChunkStore {
             Field dbField = provider.getClass().getDeclaredField("db");
             dbField.setAccessible(true);
             Object db = dbField.get(provider);
-            Method iteratorMethod = db.getClass().getMethod("iterator");
+            Class<?> dbType = Class.forName("org.iq80.leveldb.DB");
+            Method iteratorMethod = dbType.getMethod("iterator");
             Object iterator = iteratorMethod.invoke(db);
             Class<?> iteratorType = Class.forName("org.iq80.leveldb.DBIterator");
             Method seekToFirst = iteratorType.getMethod("seekToFirst");
