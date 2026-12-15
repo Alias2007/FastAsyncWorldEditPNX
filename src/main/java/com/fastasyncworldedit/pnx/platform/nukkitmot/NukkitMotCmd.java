@@ -7,7 +7,11 @@ import com.fastasyncworldedit.pnx.platform.Cmd;
 final class NukkitMotCmd extends Command {
     private final Cmd delegate;
     NukkitMotCmd(Cmd delegate) {
-        super(delegate.name(), delegate.description(), delegate.usage());
+        this(delegate, delegate.name());
+    }
+
+    NukkitMotCmd(Cmd delegate, String registeredName) {
+        super(registeredName, delegate.description(), delegate.usage());
         this.delegate = delegate;
     }
     @Override public boolean execute(CommandSender sender, String label, String[] args) {
