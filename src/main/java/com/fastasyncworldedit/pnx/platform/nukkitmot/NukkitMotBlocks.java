@@ -144,10 +144,19 @@ final class NukkitMotBlocks implements Blocks {
     }
 
     static int itemId(String input) {
+        String key = normalize(input);
+        // Compatibilidad con el ID legacy estable del hacha de madera en Bedrock/Nukkit.
+        if (key.equals("wooden_axe")) {
+            try {
+                Class<?> type = Class.forName("cn.nukkit.item.ItemID");
+                return type.getField("WOODEN_AXE").getInt(null);
+            } catch (ReflectiveOperationException ignored) {
+                return 271;
+            }
+        }
         try {
             Class<?> type = Class.forName("cn.nukkit.item.ItemID");
-            String key = normalize(input).toUpperCase(Locale.ROOT);
-            return type.getField(key).getInt(null);
+            return type.getField(key.toUpperCase(Locale.ROOT)).getInt(null);
         } catch (ReflectiveOperationException ex) {
             return -1;
         }
