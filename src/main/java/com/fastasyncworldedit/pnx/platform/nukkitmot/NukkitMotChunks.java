@@ -20,7 +20,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 final class NukkitMotChunks implements ChunkStore {
-    private static final Pattern REGION_NAME = Pattern.compile("r\.(-?\\d+)\.(-?\\d+)\.mca");
+    private static final Pattern REGION_NAME = Pattern.compile("r\\\\.(-?\\\\d+)\\\\.(-?\\\\d+)\\\\.mca");
     private final Level level;
     private final LevelProvider provider;
 
