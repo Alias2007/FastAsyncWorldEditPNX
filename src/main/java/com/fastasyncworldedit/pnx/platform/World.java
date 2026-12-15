@@ -5,11 +5,26 @@ public interface World {
 
     String name();
 
-    /** Bloque en (x, y, z), o null si no se puede leer (chunk sin cargar o fuera del mundo). */
+    /** Bloque en (x, y, z), o null si no se puede leer. */
     Blk block(int x, int y, int z);
 
-    /** Pone un bloque. Devuelve false si no se pudo (fuera de la altura del mundo o con error). */
+    /** Lee una capa del bloque; los adaptadores antiguos exponen al menos la capa principal. */
+    default Blk block(int x, int y, int z, int layer) {
+        return layer == 0 ? block(x, y, z) : null;
+    }
+
+    /** Pone un bloque. Devuelve false si no se pudo escribir. */
     boolean setBlock(int x, int y, int z, Blk block);
+
+    /** Pone un bloque en una capa concreta. */
+    default boolean setBlock(int x, int y, int z, int layer, Blk block) {
+        return layer == 0 && setBlock(x, y, z, block);
+    }
+
+    /** Última capa admitida por el mundo; 0 significa que solo existe la capa principal. */
+    default int maxBlockLayer() {
+        return 0;
+    }
 
     /** True si y está dentro de la altura del mundo. */
     boolean inYRange(int y);
