@@ -1,1 +1,1 @@
-rootProject.name = "FastAsyncWorldEditPNX"
+rootProject.name = "FastAsyncWorldEditNukkitMOT"
