@@ -219,17 +219,44 @@ final class NukkitMotBlocks implements Blocks {
                 ? null : new NukkitMotBlk(block);
     }
 
+    private static boolean registeredId(int id) {
+        // Keep signed legacy aliases consistent with Block.get(int).
+        if (id < 0) {
+            id = 255 - id;
+        }
+        if (id >= 10000) {
+            return customBlockName(id) != null;
+        }
+        Class<?>[] registered = Block.list;
+        return registered != null && id >= 0 && id < registered.length && registered[id] != null;
+    }
+
     @Override
     public boolean registered(String id) {
         if (id == null) {
             return false;
         }
         String key = normalize(id);
-        if (IDS.containsKey(key) || customBlockId(key) != null || numericBlockId(key) != null) {
-            return true;
+        Integer blockId = IDS.get(key);
+        if (blockId == null) {
+            blockId = customBlockId(key);
         }
-        refreshRegistry();
-        return IDS.containsKey(key) || customBlockId(key) != null || numericBlockId(key) != null;
+        if (blockId == null) {
+            blockId = numericBlockId(key);
+        }
+        if (blockId == null) {
+            refreshRegistry();
+            blockId = IDS.get(key);
+            if (blockId == null) {
+                blockId = customBlockId(key);
+            }
+            if (blockId == null) {
+                blockId = numericBlockId(key);
+            }
+        }
+        // BlockID contains legacy aliases for IDs that may not have an actual Block class.
+        // Only Block.list (or Nukkit-MOT's custom registry) establishes a valid block.
+        return blockId != null && registeredId(blockId);
     }
 
     static int itemId(String input) {
