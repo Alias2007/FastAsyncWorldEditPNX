@@ -382,8 +382,8 @@ public final class Commands {
     }
 
     /**
-     * Imprime la lista de bloques rotos por nombre: total, un renglón por nombre (con si PNX lo tiene registrado) y
-     * una pista para repararlos. Se usa tanto para la selección como para el mundo entero.
+     * Imprime la lista de bloques rotos con su id; para estados desconocidos también muestra el metadato.
+     * Se usa tanto para la selección como para el mundo entero.
      */
     static void printBroken(Actor sender, Map<String, Long> counts) {
         if (counts.isEmpty()) {
@@ -402,12 +402,18 @@ public final class Commands {
                 break;
             }
             String state;
-            if (RegionEditor.canonicalId(e.getKey()) != null) {
-                state = "registrado en PNX";
+            String blockId = e.getKey();
+            int diagnosticSuffix = blockId.indexOf(" [id=");
+            if (diagnosticSuffix >= 0) {
+                blockId = blockId.substring(0, diagnosticSuffix);
+            }
+            if (RegionEditor.canonicalId(blockId) != null) {
+                state = diagnosticSuffix >= 0
+                        ? "ID registrado en Nukkit-MOT; estado/meta inválido"
+                        : "registrado en Nukkit-MOT";
             } else {
-                // Sin estados a la vista: se muestra el equivalente de la variante por defecto del nombre.
-                String alias = LegacyNames.repairFor(e.getKey(), Map.of());
-                state = alias == null ? "no registrado en PNX" : "se repara como " + alias;
+                String alias = LegacyNames.repairFor(blockId, Map.of());
+                state = alias == null ? "no registrado en Nukkit-MOT" : "se repara como " + alias;
             }
             sender.send("  " + e.getKey() + ": " + fmt(e.getValue()) + " (" + state + ")");
         }
