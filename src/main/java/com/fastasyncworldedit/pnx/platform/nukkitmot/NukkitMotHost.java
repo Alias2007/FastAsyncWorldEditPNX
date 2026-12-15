@@ -2,6 +2,7 @@ package com.fastasyncworldedit.pnx.platform.nukkitmot;
 
 import cn.nukkit.Server;
 import cn.nukkit.level.Level;
+import cn.nukkit.level.generator.Void;
 import cn.nukkit.plugin.PluginBase;
 import com.fastasyncworldedit.pnx.platform.*;
 
@@ -23,13 +24,16 @@ public final class NukkitMotHost implements Host {
     }
 
     @Override public boolean loadWorld(String name) {
-        if (server().getLevelByName(name) == null) server().loadLevel(name);
+        if (server().getLevelByName(name) == null) {
+            server().loadLevel(name);
+        }
         return server().getLevelByName(name) != null;
     }
 
     @Override public boolean createVoidWorld(String name) {
-        // Se habilitará cuando se conecte el generador vacío compatible con la versión MOT.
-        return false;
+        if (server().getLevelByName(name) != null || server().isLevelGenerated(name)) return false;
+        boolean generated = server().generateLevel(name, System.currentTimeMillis(), Void.class);
+        return generated && server().getLevelByName(name) != null;
     }
 
     @Override public World defaultWorld() {
