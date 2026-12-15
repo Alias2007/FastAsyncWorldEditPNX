@@ -47,7 +47,13 @@ public final class NukkitMotHost implements Host {
     @Override public Scheduler scheduler() { return scheduler; }
 
     @Override public void register(Cmd command) {
+        // Conserva el estilo WorldEdit //comando y también permite /comando.
         server().getCommandMap().register("fawe", new NukkitMotCmd(command));
+        String plainName = command.name().startsWith("/")
+                ? command.name().substring(1) : command.name();
+        if (!plainName.equals(command.name())) {
+            server().getCommandMap().register("fawe", new NukkitMotCmd(command, plainName));
+        }
     }
 
     @Override public void log(String message) { plugin.getLogger().info(message); }
