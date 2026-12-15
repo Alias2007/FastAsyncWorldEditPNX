@@ -95,6 +95,15 @@ final class NukkitMotBlocks implements Blocks {
     static String blockName(int id) {
         String name = NAMES.get(id);
         if (name == null) {
+            // Los bloques personalizados no forman parte de Block.list. Consultamos
+            // el registro propio de Nukkit-MOT antes de marcarlos como desconocidos.
+            name = customBlockName(id);
+            if (name != null && !name.isBlank()) {
+                NAMES.put(id, name);
+                IDS.putIfAbsent(normalize(name), id);
+            }
+        }
+        if (name == null) {
             try {
                 Block block = Block.get(id);
                 if (block != null && !(block instanceof cn.nukkit.block.BlockUnknown)) {
@@ -108,7 +117,39 @@ final class NukkitMotBlocks implements Blocks {
                 // Se conserva el ID numérico si el servidor no puede crear el bloque.
             }
         }
-        return "minecraft:" + (name == null ? "legacy_" + id : name);
+        if (name == null) {
+            return "minecraft:legacy_" + id;
+        }
+        return name.indexOf(':') >= 0 ? name : "minecraft:" + name;
+    }
+
+    /** Busca un bloque personalizado por su identificador namespaced. */
+    private static Integer customBlockId(String identifier) {
+        try {
+            Class<?> type = Class.forName("cn.nukkit.block.custom.CustomBlockManager");
+            Object manager = type.getMethod("get").invoke(null);
+            if (manager == null) return null;
+            Object value = type.getMethod("getBlockId", String.class).invoke(manager, identifier);
+            if (value instanceof Number number && number.intValue() >= 0) {
+                return number.intValue();
+            }
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // La versión del servidor puede no incluir el registro de bloques personalizados.
+        }
+        return null;
+    }
+
+    /** Busca el identificador namespaced correspondiente a un ID personalizado. */
+    private static String customBlockName(int id) {
+        try {
+            Class<?> type = Class.forName("cn.nukkit.block.custom.CustomBlockManager");
+            Object manager = type.getMethod("get").invoke(null);
+            if (manager == null) return null;
+            Object value = type.getMethod("getIdentifier", int.class).invoke(manager, id);
+            return value instanceof String name && !name.isBlank() ? name : null;
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return null;
+        }
     }
 
     private static Integer numericBlockId(String key) {
@@ -130,12 +171,16 @@ final class NukkitMotBlocks implements Blocks {
         String key = normalize(input);
         Integer id = IDS.get(key);
         if (id == null) {
+            id = customBlockId(key);
+        }
+        if (id == null) {
             id = numericBlockId(key);
         }
         if (id == null) {
             // Permite resolver nombres añadidos al registro después de cargar este plugin.
             refreshRegistry();
             id = IDS.get(key);
+            if (id == null) id = customBlockId(key);
             if (id == null) id = numericBlockId(key);
         }
         return id == null ? null : blockName(id);
@@ -149,11 +194,15 @@ final class NukkitMotBlocks implements Blocks {
         String key = normalize(canonicalId);
         Integer id = IDS.get(key);
         if (id == null) {
+            id = customBlockId(key);
+        }
+        if (id == null) {
             id = numericBlockId(key);
         }
         if (id == null) {
             refreshRegistry();
             id = IDS.get(key);
+            if (id == null) id = customBlockId(key);
             if (id == null) id = numericBlockId(key);
         }
         if (id == null) {
@@ -170,11 +219,11 @@ final class NukkitMotBlocks implements Blocks {
             return false;
         }
         String key = normalize(id);
-        if (IDS.containsKey(key) || numericBlockId(key) != null) {
+        if (IDS.containsKey(key) || customBlockId(key) != null || numericBlockId(key) != null) {
             return true;
         }
         refreshRegistry();
-        return IDS.containsKey(key) || numericBlockId(key) != null;
+        return IDS.containsKey(key) || customBlockId(key) != null || numericBlockId(key) != null;
     }
 
     static int itemId(String input) {
