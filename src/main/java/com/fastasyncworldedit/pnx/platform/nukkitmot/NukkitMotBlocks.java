@@ -93,7 +93,33 @@ final class NukkitMotBlocks implements Blocks {
     }
 
     static String blockName(int id) {
-        return "minecraft:" + NAMES.getOrDefault(id, "legacy_" + id);
+        String name = NAMES.get(id);
+        if (name == null) {
+            try {
+                Block block = Block.get(id);
+                if (block != null && !(block instanceof cn.nukkit.block.BlockUnknown)) {
+                    name = normalize(block.getName());
+                    if (!name.isEmpty() && !name.equals("unknown")) {
+                        NAMES.put(id, name);
+                        IDS.putIfAbsent(name, id);
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                // Se conserva el ID numérico si el servidor no puede crear el bloque.
+            }
+        }
+        return "minecraft:" + (name == null ? "legacy_" + id : name);
+    }
+
+    private static Integer numericBlockId(String key) {
+        try {
+            int id = Integer.parseInt(key);
+            if (id < 0) return null;
+            Block block = Block.get(id);
+            return block == null || block instanceof cn.nukkit.block.BlockUnknown ? null : id;
+        } catch (NumberFormatException | RuntimeException ignored) {
+            return null;
+        }
     }
 
     @Override
@@ -104,9 +130,13 @@ final class NukkitMotBlocks implements Blocks {
         String key = normalize(input);
         Integer id = IDS.get(key);
         if (id == null) {
+            id = numericBlockId(key);
+        }
+        if (id == null) {
             // Permite resolver nombres añadidos al registro después de cargar este plugin.
             refreshRegistry();
             id = IDS.get(key);
+            if (id == null) id = numericBlockId(key);
         }
         return id == null ? null : blockName(id);
     }
@@ -119,8 +149,12 @@ final class NukkitMotBlocks implements Blocks {
         String key = normalize(canonicalId);
         Integer id = IDS.get(key);
         if (id == null) {
+            id = numericBlockId(key);
+        }
+        if (id == null) {
             refreshRegistry();
             id = IDS.get(key);
+            if (id == null) id = numericBlockId(key);
         }
         if (id == null) {
             return null;
@@ -136,11 +170,11 @@ final class NukkitMotBlocks implements Blocks {
             return false;
         }
         String key = normalize(id);
-        if (IDS.containsKey(key)) {
+        if (IDS.containsKey(key) || numericBlockId(key) != null) {
             return true;
         }
         refreshRegistry();
-        return IDS.containsKey(key);
+        return IDS.containsKey(key) || numericBlockId(key) != null;
     }
 
     static int itemId(String input) {
