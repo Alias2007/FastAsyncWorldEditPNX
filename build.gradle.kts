@@ -4,32 +4,36 @@ plugins {
 
 group = "com.fastasyncworldedit"
 version = "0.1.0"
-description = "FastAsyncWorldEdit (PNX) - herramientas de edición de mundo para PowerNukkitX"
+description = "FastAsyncWorldEdit para Nukkit-MOT 1.26.60-R1"
 
 repositories {
     mavenCentral()
-    // Repositorio oficial de PowerNukkitX.
-    maven {
-        url = uri("https://repo.powernukkitx.org/releases")
-    }
+    maven("https://repo.lanink.cn/repository/maven-public/")
 }
 
 java {
-    sourceCompatibility = JavaVersion.VERSION_21
-    targetCompatibility = JavaVersion.VERSION_21
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
 }
 
 dependencies {
-    // Coordenada indicada por la documentación oficial de PNX para la API del servidor.
-    // La API de 3.0.0-SNAPSHOT corresponde a la línea compatible con PNX 3.x.
-    compileOnly("org.powernukkitx:server:3.0.0-SNAPSHOT")
+    compileOnly("com.nukkit-mot:nukkit-mot:1.26.60-R1")
+}
+
+sourceSets {
+    main {
+        java {
+            exclude("com/fastasyncworldedit/pnx/platform/pnx/**")
+            exclude("com/fastasyncworldedit/pnx/FastAsyncWorldEditPNX.java")
+        }
+    }
 }
 
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
-    options.release = 21
+    options.release = 17
 }
 
 tasks.jar {
-    archiveBaseName.set("FastAsyncWorldEditPNX")
+    archiveBaseName.set("FastAsyncWorldEditNukkitMOT")
 }
