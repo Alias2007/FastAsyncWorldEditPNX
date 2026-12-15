@@ -20,8 +20,8 @@ import java.util.regex.Pattern;
  * - .schematic: formato clásico MCEdit/WorldEdit (Alpha).
  * - .schem: formato Sponge v2/v3.
  *
- * El portapapeles de este plugin solo representa identificadores de bloque. Por eso se conservan
- * dimensiones, posición y tipo de bloque, pero no los estados ni los metadatos de orientación.
+ * El formato Sponge conserva identificadores y estados que expone el adaptador. El formato MCEdit
+ * clásico solo puede representar IDs/metadatos legacy y puede requerir sustituciones.
  */
 public final class Schematics {
 
@@ -81,8 +81,18 @@ public final class Schematics {
         return new ArrayList<>(names);
     }
 
-    /** Guarda un .schematic clásico MCEdit/WorldEdit. Los bloques sin ID clásico se sustituyen por piedra. */
+    /**
+     * Guarda en el formato indicado por la extensión: .schem (Sponge v2) o .schematic (MCEdit).
+     * Para conservar bloques modernos debe preferirse .schem.
+     */
     public static SaveResult save(Path file, Clipboard.Clip clip) throws IOException {
+        String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
+        if (name.endsWith(SPONGE_EXTENSION)) {
+            return saveSponge(file, clip);
+        }
+        if (!name.endsWith(EXTENSION)) {
+            throw new IOException("extensión no compatible; usa .schem o .schematic");
+        }
         validateDimensions(clip.sizeX(), clip.sizeY(), clip.sizeZ(), true);
         byte[] blocks = new byte[(int) clip.volume()];
         byte[] data = new byte[blocks.length];
@@ -122,6 +132,77 @@ public final class Schematics {
         root.put("WEOffsetZ", clip.offZ());
         NbtIO.writeGzip(file, root);
         return new SaveResult(replaced);
+    }
+
+    /** Escribe un Sponge Schematic v2 con paleta y BlockData VarInt. */
+    public static SaveResult saveSponge(Path file, Clipboard.Clip clip) throws IOException {
+        validateDimensions(clip.sizeX(), clip.sizeY(), clip.sizeZ(), false);
+        Map<String, Integer> palette = new LinkedHashMap<>();
+        int[] indices = new int[(int) clip.volume()];
+        int index = 0;
+        for (int y = 0; y < clip.sizeY(); y++) {
+            for (int z = 0; z < clip.sizeZ(); z++) {
+                for (int x = 0; x < clip.sizeX(); x++) {
+                    Blk block = clip.blockAt((x * clip.sizeY() + y) * clip.sizeZ() + z);
+                    String state = blockStateString(block);
+                    Integer paletteIndex = palette.get(state);
+                    if (paletteIndex == null) {
+                        paletteIndex = palette.size();
+                        palette.put(state, paletteIndex);
+                    }
+                    indices[index++] = paletteIndex;
+                }
+            }
+        }
+        if (palette.size() > MAX_PALETTE) {
+            throw new IOException("la paleta Sponge supera " + MAX_PALETTE + " bloques distintos");
+        }
+        byte[] encoded = encodeVarInts(indices);
+        Map<String, Object> root = new LinkedHashMap<>();
+        root.put("Version", 2);
+        root.put("DataVersion", 0);
+        root.put("Width", (short) clip.sizeX());
+        root.put("Height", (short) clip.sizeY());
+        root.put("Length", (short) clip.sizeZ());
+        root.put("Offset", new int[]{clip.offX(), clip.offY(), clip.offZ()});
+        root.put("Palette", new LinkedHashMap<>(palette));
+        root.put("BlockData", encoded);
+        root.put("BlockEntities", new NbtIO.NbtList(10, List.of()));
+        root.put("Entities", new NbtIO.NbtList(10, List.of()));
+        root.put("Metadata", new LinkedHashMap<String, Object>());
+        NbtIO.writeGzip(file, root);
+        return new SaveResult(0);
+    }
+
+    private static String blockStateString(Blk block) {
+        if (block == null) return "minecraft:air";
+        String id = block.id();
+        if (id == null || id.isBlank()) id = "minecraft:air";
+        if (!id.contains(":")) id = "minecraft:" + id;
+        Map<String, String> states = block.states();
+        if (states == null || states.isEmpty()) return id;
+        StringBuilder result = new StringBuilder(id).append('[');
+        boolean first = true;
+        for (Map.Entry<String, String> entry : new java.util.TreeMap<>(states).entrySet()) {
+            if (!first) result.append(',');
+            result.append(entry.getKey()).append('=').append(entry.getValue());
+            first = false;
+        }
+        return result.append(']').toString();
+    }
+
+    private static byte[] encodeVarInts(int[] values) throws IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        for (int value : values) {
+            if (value < 0) throw new IOException("índice de paleta negativo");
+            int remaining = value;
+            while ((remaining & ~0x7f) != 0) {
+                out.write((remaining & 0x7f) | 0x80);
+                remaining >>>= 7;
+            }
+            out.write(remaining);
+        }
+        return out.toByteArray();
     }
 
     /**
