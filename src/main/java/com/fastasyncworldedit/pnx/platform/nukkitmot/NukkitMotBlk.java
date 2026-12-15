@@ -4,21 +4,25 @@ import cn.nukkit.block.Block;
 import com.fastasyncworldedit.pnx.platform.Blk;
 import java.util.Collections;
 import java.util.Map;
-import java.util.Locale;
 
 final class NukkitMotBlk implements Blk {
     private final Block block;
-    NukkitMotBlk(Block block) { this.block = block; }
-    Block handle() { return block; }
+    private final String id;
 
-    @Override public String id() {
-        String name = block.getName().toLowerCase(Locale.ROOT)
-                .replace(' ', '_').replace('-', '_');
-        return "minecraft:" + name;
+    NukkitMotBlk(Block block) {
+        this(block, NukkitMotBlocks.blockName(block.getId()).substring("minecraft:".length()));
     }
+
+    NukkitMotBlk(Block block, String name) {
+        this.block = block;
+        this.id = "minecraft:" + (name == null ? "legacy_" + block.getId() : name);
+    }
+
+    Block handle() { return block; }
+    @Override public String id() { return id; }
     @Override public Map<String, String> states() { return Collections.emptyMap(); }
     @Override public boolean unknown() {
-        return block.getClass().getSimpleName().toLowerCase(Locale.ROOT).contains("unknown");
+        return block.getClass().getSimpleName().toLowerCase(java.util.Locale.ROOT).contains("unknown");
     }
     @Override public long runtimeKey() { return block.getFullId(); }
 }
