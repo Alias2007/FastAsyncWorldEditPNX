@@ -37,8 +37,11 @@ public final class RegionEditor {
     private RegionEditor() {
     }
 
-    /** Un bloque cambiado y su contenido anterior (null si no se pudo leer). */
-    public record Change(int x, int y, int z, Blk before) {
+    /** Un bloque cambiado, su capa y su contenido anterior (null si no se pudo leer). */
+    public record Change(int x, int y, int z, int layer, Blk before) {
+        public Change(int x, int y, int z, Blk before) {
+            this(x, y, z, 0, before);
+        }
     }
 
     /** Resultado de una operación: nivel, volumen revisado y cambios hechos. */
@@ -809,12 +812,18 @@ public final class RegionEditor {
         for (int x = region.minX(); x <= region.maxX(); x++) {
             for (int y = region.minY(); y <= region.maxY(); y++) {
                 for (int z = region.minZ(); z <= region.maxZ(); z++) {
-                    Blk block = read(level, x, y, z);
-                    if (!isBroken(block)) {
+                    if (!level.inYRange(y)) {
                         continue;
                     }
-                    String name = BatchJob.originalName(block);
-                    counts.merge(name == null ? "(sin nombre)" : name, 1L, Long::sum);
+                    for (int layer = 0; layer <= level.maxBlockLayer(); layer++) {
+                        Blk block = BatchJob.read(level, x, y, z, layer);
+                        if (block == null) {
+                            counts.merge("(ilegible)", 1L, Long::sum);
+                        } else if (isBroken(block)) {
+                            String name = BatchJob.originalName(block);
+                            counts.merge(name == null ? "(sin nombre)" : name, 1L, Long::sum);
+                        }
+                    }
                 }
             }
         }
@@ -822,13 +831,18 @@ public final class RegionEditor {
     }
 
     static boolean isBroken(Blk block) {
-        if (block == null || block.unknown()) {
+        // null means that the adapter could not read the position. It must not be
+        // treated as a corrupt block because replacing it could overwrite valid terrain.
+        if (block == null) {
+            return false;
+        }
+        if (block.unknown()) {
             return true;
         }
         try {
             return !Platform.host().blocks().registered(block.id());
         } catch (RuntimeException e) {
-            return true;
+            return false;
         }
     }
 
@@ -853,17 +867,23 @@ public final class RegionEditor {
      * no se pudieron escribir (fuera de la altura del mundo o con error). {@code failed} puede ser null.
      */
     static Change placeAt(World level, int x, int y, int z, Blk template, long[] failed) {
-        if (!level.inYRange(y)) {
+        return placeAt(level, x, y, z, 0, template, failed);
+    }
+
+    /** Coloca un bloque en una capa concreta y conserva esa capa para //undo. */
+    static Change placeAt(World level, int x, int y, int z, int layer, Blk template, long[] failed) {
+        if (!level.inYRange(y) || layer < 0 || layer > level.maxBlockLayer() || template == null) {
             countFailure(failed);
             return null;
         }
         try {
-            Blk before = read(level, x, y, z);
-            Blk snapshot = before == null ? null : before;
-            // direct=false: el cambio se envía agrupado al final del tick (por chunk). Con direct=true
-            // se mandaba un paquete por bloque, y un pegado grande saturaba al cliente.
-            if (level.setBlock(x, y, z, template)) {
-                return new Change(x, y, z, snapshot);
+            Blk before = BatchJob.read(level, x, y, z, layer);
+            if (before == null) {
+                countFailure(failed);
+                return null;
+            }
+            if (level.setBlock(x, y, z, layer, template)) {
+                return new Change(x, y, z, layer, before);
             }
         } catch (RuntimeException ignored) {
             countFailure(failed);
