@@ -820,7 +820,7 @@ public final class RegionEditor {
                         if (block == null) {
                             counts.merge("(ilegible)", 1L, Long::sum);
                         } else if (isBroken(block)) {
-                            String name = BatchJob.originalName(block);
+                            String name = block.diagnosticId();
                             counts.merge(name == null ? "(sin nombre)" : name, 1L, Long::sum);
                         }
                     }
