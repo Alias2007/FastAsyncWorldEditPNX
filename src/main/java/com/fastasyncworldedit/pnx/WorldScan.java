@@ -43,6 +43,7 @@ public final class WorldScan {
     private long changed;
     private int next;
     private long skipped;
+    private long unreadable;
     private long lastReport = System.nanoTime();
     private Scheduler.TaskHandle handle;
     /** Quien pidió el análisis: su historial es el que deshace //undo. */
@@ -148,19 +149,40 @@ public final class WorldScan {
                             int wx = chunkX * 16 + x;
                             int wy = baseY + y;
                             int wz = chunkZ * 16 + z;
-                            Blk block = level.block(wx, wy, wz);
-                            if (block == null || !RegionEditor.isBroken(block)) {
+                            if (!level.inYRange(wy)) {
                                 continue;
                             }
-                            String name = block.id();
-                            counts.merge(name == null ? "(sin nombre)" : name, 1L, Long::sum);
-                            if (fix) {
-                                RegionEditor.Change c = RegionEditor.placeAt(level, wx, wy, wz,
-                                        replacementFor(block), failed);
-                                if (c != null) {
-                                    log.add(c);
-                                    changed++;
-                                    dirty = true;
+                            for (int layer = 0; layer <= level.maxBlockLayer(); layer++) {
+                                Blk block;
+                                try {
+                                    block = level.block(wx, wy, wz, layer);
+                                } catch (RuntimeException readError) {
+                                    unreadable++;
+                                    continue;
+                                }
+                                if (block == null) {
+                                    unreadable++;
+                                    continue;
+                                }
+                                if (!RegionEditor.isBroken(block)) {
+                                    continue;
+                                }
+
+                                String name = BatchJob.originalName(block);
+                                counts.merge(name == null ? "(sin nombre)" : name, 1L, Long::sum);
+                                if (fix) {
+                                    Blk replacement = replacementFor(block, wx, wy, wz, layer);
+                                    if (replacement == null) {
+                                        failed[0]++;
+                                        continue;
+                                    }
+                                    RegionEditor.Change change = RegionEditor.placeAt(level, wx, wy, wz,
+                                            layer, replacement, failed);
+                                    if (change != null) {
+                                        log.add(change);
+                                        changed++;
+                                        dirty = true;
+                                    }
                                 }
                             }
                         }
@@ -187,13 +209,23 @@ public final class WorldScan {
         }
     }
 
-    /** Bloque que reemplaza a uno roto: el explícito, o su nombre original si el servidor lo tiene, o el de respaldo. */
-    private Blk replacementFor(Blk broken) {
+    /**
+     * Orden de reparación: bloque elegido, bloque original si Nukkit-MOT lo reconoce,
+     * vecino válido de la misma capa y, por último, un respaldo seguro.
+     */
+    private Blk replacementFor(Blk broken, int x, int y, int z, int layer) {
         if (explicit != null) {
             return explicit;
         }
         Blk original = BatchJob.originalBlock(broken);
-        return original != null ? original : fallback;
+        if (original != null) {
+            return original;
+        }
+        Blk neighbour = BatchJob.dominantNeighbour(level, x, y, z, layer);
+        if (neighbour != null) {
+            return neighbour;
+        }
+        return layer == 0 ? fallback : RegionEditor.resolve(RegionEditor.AIR);
     }
 
     /**
@@ -251,7 +283,7 @@ public final class WorldScan {
         }
         finish(world);
         sender.send(Commands.OK + "Mundo " + world + " analizado: " + analyzed() + " de " + total() + " chunks, "
-                + skipped + " no se pudieron cargar.");
+                + skipped + " no se pudieron cargar y " + unreadable + " posiciones no se pudieron leer.");
         Commands.printBroken(sender, counts);
         if (fix) {
             if (changed > 0) {
