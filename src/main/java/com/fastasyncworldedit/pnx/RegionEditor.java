@@ -817,9 +817,7 @@ public final class RegionEditor {
                     }
                     for (int layer = 0; layer <= level.maxBlockLayer(); layer++) {
                         Blk block = BatchJob.read(level, x, y, z, layer);
-                        if (block == null) {
-                            counts.merge("(ilegible)", 1L, Long::sum);
-                        } else if (isBroken(block)) {
+                        if (block != null && isBroken(block)) {
                             String name = block.diagnosticId();
                             counts.merge(name == null ? "(sin nombre)" : name, 1L, Long::sum);
                         }
