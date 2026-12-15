@@ -23,7 +23,7 @@ import java.util.Objects;
  *
  * <p>Las operaciones normales viven en memoria. Las operaciones por lotes (posiciones únicas) pasan a un
  * archivo temporal cuando superan {@link #SPILL_THRESHOLD} cambios. En el archivo cada cambio ocupa
- * 16 bytes y los bloques se guardan en una paleta en memoria, así que deshacer una operación de cientos
+ * 20 bytes (incluida la capa) y los bloques se guardan en una paleta en memoria, así que deshacer una operación de cientos
  * de millones de bloques no necesita cientos de millones de objetos en la RAM.</p>
  */
 public final class ChangeLog implements Iterable<RegionEditor.Change> {
@@ -31,7 +31,7 @@ public final class ChangeLog implements Iterable<RegionEditor.Change> {
     /** Cambios que se guardan en memoria antes de pasar a disco (solo registros con posiciones únicas). */
     public static final int SPILL_THRESHOLD = 250_000;
 
-    private static final int RECORD_BYTES = 16;
+    private static final int RECORD_BYTES = 20;
     private static final int BUFFER_BYTES = 1 << 16;
 
     private final boolean unique;
@@ -234,6 +234,7 @@ public final class ChangeLog implements Iterable<RegionEditor.Change> {
         writer.writeInt(change.x());
         writer.writeInt(change.y());
         writer.writeInt(change.z());
+        writer.writeInt(change.layer());
         writer.writeInt(index);
         diskCount++;
     }
@@ -269,9 +270,10 @@ public final class ChangeLog implements Iterable<RegionEditor.Change> {
                 int x = in.readInt();
                 int y = in.readInt();
                 int z = in.readInt();
+                int layer = in.readInt();
                 int index = in.readInt();
                 read++;
-                return new RegionEditor.Change(x, y, z, index < 0 ? null : palette.get(index));
+                return new RegionEditor.Change(x, y, z, layer, index < 0 ? null : palette.get(index));
             } catch (IOException e) {
                 close();
                 throw new UncheckedIOException(e);
