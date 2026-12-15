@@ -94,10 +94,13 @@ final class NukkitMotBlocks implements Blocks {
 
     static String blockName(int id) {
         String name = NAMES.get(id);
-        if (name == null) {
-            // Los bloques personalizados no forman parte de Block.list. Consultamos
-            // el registro propio de Nukkit-MOT antes de marcarlos como desconocidos.
+        if (name == null && id >= 10000) {
+            // Block.get(customId) puede devolver INFO_UPDATE cuando ese ID no existe;
+            // no debemos confundir ese sustituto con el ID original.
             name = customBlockName(id);
+            if (name == null) {
+                return "minecraft:legacy_" + id;
+            }
             if (name != null && !name.isBlank()) {
                 NAMES.put(id, name);
                 IDS.putIfAbsent(normalize(name), id);
@@ -156,6 +159,9 @@ final class NukkitMotBlocks implements Blocks {
         try {
             int id = Integer.parseInt(key);
             if (id < 0) return null;
+            if (id >= 10000) {
+                return customBlockName(id) == null ? null : id;
+            }
             Block block = Block.get(id);
             return block == null || block instanceof cn.nukkit.block.BlockUnknown ? null : id;
         } catch (RuntimeException ignored) {
