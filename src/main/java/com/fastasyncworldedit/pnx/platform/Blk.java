@@ -11,6 +11,11 @@ public interface Blk {
     /** Id canónico, con el prefijo minecraft:. */
     String id();
 
+    /** Identificador para reportes, con datos numéricos si el estado es desconocido. */
+    default String diagnosticId() {
+        return id();
+    }
+
     /** Estados del bloque, vacíos si no tiene. Nunca null. */
     Map<String, String> states();
 
