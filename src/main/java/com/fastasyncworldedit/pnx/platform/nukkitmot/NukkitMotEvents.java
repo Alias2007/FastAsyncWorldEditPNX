@@ -21,7 +21,7 @@ final class NukkitMotEvents implements Listener {
             default -> Interact.Action.OTHER;
         };
         Item item = event.getItem();
-        String itemId = item == null || item.isNull() ? null : "minecraft:" + item.getId();
+        String itemId = item == null || item.isNull() ? null : "minecraft:" + NukkitMotBlocks.itemName(item.getId());
         String itemName = item == null || item.isNull() || !item.hasCustomName() ? null : item.getCustomName();
         BlockFace face = event.getFace();
         int[] offset = face == null ? null : new int[]{face.getXOffset(), face.getYOffset(), face.getZOffset()};
