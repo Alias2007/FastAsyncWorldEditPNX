@@ -18,10 +18,14 @@ public final class RegionEditor {
     public static final long MAX_VOLUME = 1_000_000L;
 
     /** Máximo de repeticiones permitidas por //stack. */
-    public static final int STACK_MAX_COUNT = 256;
+    public static final int STACK_MAX_COUNT = Integer.MAX_VALUE;
 
-    /** Máximo de celdas copiadas por una sola operación //stack (se procesa por lotes). */
-    public static final long STACK_MAX_VOLUME = 20_000_000L;
+    /**
+     * Techo configurado para //stack: 100T (100.000.000.000.000 celdas).
+     * La capacidad real sigue dependiendo de los límites del mundo y del almacenamiento
+     * disponible para guardar el historial de //undo.
+     */
+    public static final long STACK_MAX_VOLUME = 100_000_000_000_000L;
 
     /**
      * Límite de bloques para las operaciones por lotes (//set, //replace, //walls, //faces, //undo, //redo).
