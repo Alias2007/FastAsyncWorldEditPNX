@@ -2710,7 +2710,7 @@ public final class Commands {
     /** //schem y //schematic: save, load, list, delete. */
     public static final class SchemCommand extends CommandBase {
         private static final String USAGE =
-                "//%s <save|load|list|delete> [nombre[.schematic|.schem]] [bloque_reparacion]";
+                "//%s <save|load|list|delete> [nombre[.schematic|.schem|.mcstructure]] [bloque_reparacion]";
 
         public SchemCommand(String name) {
             super("/" + name, "Guarda, carga, lista y borra esquemas", String.format(USAGE, name));
@@ -2760,15 +2760,20 @@ public final class Commands {
                         String requested = args[1].toLowerCase(Locale.ROOT);
                         Path classic = Schematics.file(dataFolder, name);
                         Path sponge = Schematics.spongeFile(dataFolder, name);
+                        Path bedrock = Schematics.bedrockFile(dataFolder, name);
                         Path file;
-                        if (requested.endsWith(Schematics.SPONGE_EXTENSION)) {
+                        if (requested.endsWith(Schematics.BEDROCK_EXTENSION)) {
+                            file = bedrock;
+                        } else if (requested.endsWith(Schematics.SPONGE_EXTENSION)) {
                             file = sponge;
                         } else if (requested.endsWith(Schematics.EXTENSION)) {
                             file = classic;
                         } else if (Files.exists(classic)) {
                             file = classic;
-                        } else {
+                        } else if (Files.exists(sponge)) {
                             file = sponge;
+                        } else {
+                            file = bedrock;
                         }
                         if (!Files.isRegularFile(file)) {
                             sendError(sender, "No existe el esquema '" + args[1] + "' en schematic/.");
@@ -2789,9 +2794,9 @@ public final class Commands {
                                 + "inventarios de cofres, textos de carteles ni entidades.");
                         if (result.repaired() > 0) {
                             String ids = String.join(", ", result.unknownIds().stream().limit(10).toList());
-                            sendError(sender, "Reparados " + fmt(result.repaired()) + " bloques desconocidos por "
-                                    + fixInput + " (ids: " + ids
-                                    + (result.unknownIds().size() > 10 ? ", ..." : "") + ")");
+                            sendError(sender, "Se conservaron " + fmt(result.repaired())
+                                    + " bloques sin equivalencia y se omitirán al pegar; no se sustituyeron por piedra"
+                                    + " (ids: " + ids + (result.unknownIds().size() > 10 ? ", ..." : "") + ")");
                         }
                     }
                     case "delete" -> {
@@ -2825,6 +2830,8 @@ public final class Commands {
                 name = name.substring(0, name.length() - Schematics.EXTENSION.length());
             } else if (lower.endsWith(Schematics.SPONGE_EXTENSION)) {
                 name = name.substring(0, name.length() - Schematics.SPONGE_EXTENSION.length());
+            } else if (lower.endsWith(Schematics.BEDROCK_EXTENSION)) {
+                name = name.substring(0, name.length() - Schematics.BEDROCK_EXTENSION.length());
             }
             if (!Schematics.isValidName(name)) {
                 sendError(sender, "Nombre inválido: usa solo letras, números, '_' o '-' (máximo 64).");
