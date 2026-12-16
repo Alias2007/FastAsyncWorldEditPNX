@@ -1049,8 +1049,8 @@ public final class Commands {
     /** //stack <cantidad> <dirección>: repite la selección en lotes sin congelar el servidor. */
     public static final class StackCommand extends CommandBase {
         public StackCommand() {
-            super("/stack", "Repite la selección en una dirección (hasta 256 repeticiones)",
-                    "//stack <cantidad 1-256> <n|s|e|w|u|d>");
+            super("/stack", "Repite la selección en una dirección (límite 100T de bloques)",
+                    "//stack <cantidad> <n|s|e|w|u|d>");
         }
 
         @Override
@@ -1060,8 +1060,7 @@ public final class Commands {
                 return true;
             }
             if (args.length != 2) {
-                sendError(sender, "Uso: //stack <cantidad 1-" + RegionEditor.STACK_MAX_COUNT
-                        + "> <n|s|e|w|u|d>");
+                sendError(sender, "Uso: //stack <cantidad> <n|s|e|w|u|d>");
                 return true;
             }
             int n = parseCount(sender, args[0], 1, RegionEditor.STACK_MAX_COUNT);
@@ -1085,8 +1084,8 @@ public final class Commands {
             }
             long total = region.volume() * (long) n;
             if (total > RegionEditor.STACK_MAX_VOLUME) {
-                sendError(sender, "El apilado produciría " + fmt(total) + " posiciones; el máximo por operación es "
-                        + fmt(RegionEditor.STACK_MAX_VOLUME) + ". Reduce la cantidad o la selección.");
+                sendError(sender, "El apilado produciría " + fmt(total) + " posiciones; el máximo configurado es "
+                        + fmt(RegionEditor.STACK_MAX_VOLUME) + " (100T). Reduce la cantidad o la selección.");
                 return true;
             }
 
