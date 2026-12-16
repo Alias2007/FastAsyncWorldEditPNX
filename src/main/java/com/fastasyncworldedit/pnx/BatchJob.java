@@ -316,6 +316,10 @@ public final class BatchJob {
     }
 
     private void apply(Target target) {
+        if (!target.block().placeable()) {
+            failed++;
+            return;
+        }
         if (!level.inYRange(target.y())) {
             failed++;
             return;
