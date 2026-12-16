@@ -2742,15 +2742,15 @@ public final class Commands {
                             sendError(sender, "El portapapeles está vacío. Usa //copy o //cut primero.");
                             return true;
                         }
-                        Schematics.SaveResult result = Schematics.save(Schematics.file(dataFolder, name), clip.get());
-                        sender.send(OK + "Esquema '" + name + ".schematic' guardado ("
+                        Schematics.SaveResult result = Schematics.save(Schematics.spongeFile(dataFolder, name), clip.get());
+                        sender.send(OK + "Esquema '" + name + ".schem' guardado ("
                                 + fmt(clip.get().volume()) + " bloques).");
                         if (result.replacedWithStone() > 0) {
                             sendError(sender, fmt(result.replacedWithStone())
-                                    + " bloques no tienen equivalente en el formato clásico y se guardaron como piedra.");
+                                    + " bloques no tienen equivalente legacy y se guardaron como piedra.");
                         }
-                        sender.send(OK + "Aviso: no se guardan orientación, estados de bloque, inventarios de cofres, "
-                                + "textos de carteles ni entidades.");
+                        sender.send(OK + "Aviso: .schem conserva nombres/estados disponibles; todavía no restaura "
+                                + "orientación completa, inventarios de cofres, textos de carteles ni entidades.");
                     }
                     case "load" -> {
                         String name = requireName(sender, args);
@@ -2806,7 +2806,8 @@ public final class Commands {
                         }
                         boolean classicDeleted = Files.deleteIfExists(Schematics.file(dataFolder, name));
                         boolean spongeDeleted = Files.deleteIfExists(Schematics.spongeFile(dataFolder, name));
-                        sender.send(classicDeleted || spongeDeleted
+                        boolean bedrockDeleted = Files.deleteIfExists(Schematics.bedrockFile(dataFolder, name));
+                        sender.send(classicDeleted || spongeDeleted || bedrockDeleted
                                 ? OK + "Esquema '" + name + "' borrado."
                                 : ERR + "No existe el esquema '" + name + "'.");
                     }
