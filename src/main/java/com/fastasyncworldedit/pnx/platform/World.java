@@ -26,6 +26,13 @@ public interface World {
         return 0;
     }
 
+    /**
+     * Datos internos de un bloque para diagnóstico (id crudo, paleta del servidor). Null si el adaptador no los tiene.
+     */
+    default String debugBlock(int x, int y, int z, int layer) {
+        return null;
+    }
+
     /** True si y está dentro de la altura del mundo. */
     boolean inYRange(int y);
 

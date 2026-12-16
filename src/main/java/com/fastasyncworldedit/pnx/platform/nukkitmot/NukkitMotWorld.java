@@ -62,14 +62,45 @@ public final class NukkitMotWorld implements World {
      * o si el chunk no usa paleta LevelDB (los mundos Java no guardan estados personalizados).
      */
     private static BlockStateSnapshot unsupportedState(BaseFullChunk chunk, int x, int y, int z, int layer) {
+        BlockStateSnapshot state = paletteState(chunk, x, y, z, layer);
+        return state != null && state.isCustom() ? state : null;
+    }
+
+    /** Estado de la paleta LevelDB en esa posición, sea conocido o no. Null si el chunk no usa paleta. */
+    private static BlockStateSnapshot paletteState(BaseFullChunk chunk, int x, int y, int z, int layer) {
         if (!(chunk instanceof Chunk full)) return null;
         // Same section lookup as getFullBlock: section index y >> 4, section-local y & 0x0f.
         ChunkSection section = full.getSection(y >> 4);
         if (!(section instanceof LevelDBChunkSection leveldb)) return null;
         StateBlockStorage[] storages = leveldb.getStorages();
         if (storages == null || layer < 0 || layer >= storages.length || storages[layer] == null) return null;
-        BlockStateSnapshot state = storages[layer].getBlockState(x & 0x0f, y & 0x0f, z & 0x0f);
-        return state != null && state.isCustom() ? state : null;
+        return storages[layer].getBlockState(x & 0x0f, y & 0x0f, z & 0x0f);
+    }
+
+    @Override public String debugBlock(int x, int y, int z, int layer) {
+        if (!inYRange(y) || layer < 0 || layer > maxBlockLayer()) return "posición fuera de rango";
+        BaseFullChunk chunk = level.getChunk(x >> 4, z >> 4, false);
+        if (chunk == null) return "chunk no cargado";
+        StringBuilder out = new StringBuilder();
+        try {
+            int fullId = chunk.getFullBlock(x & 0x0f, y, z & 0x0f, layer);
+            out.append("id crudo=").append(fullId >> Block.DATA_BITS)
+                    .append(" meta=").append(fullId & Block.DATA_MASK);
+        } catch (RuntimeException e) {
+            out.append("id crudo: error ").append(e);
+        }
+        Block nativeBlock = level.getBlock(x, y, z, layer, false);
+        out.append("\nnativo=").append(nativeBlock == null ? "null"
+                : nativeBlock.getClass().getSimpleName() + " id=" + nativeBlock.getId() + " meta=" + nativeBlock.getDamage());
+        BlockStateSnapshot state = paletteState(chunk, x, y, z, layer);
+        if (state == null) {
+            out.append("\npaleta: no disponible");
+        } else {
+            out.append("\npaleta: custom=").append(state.isCustom())
+                    .append(" runtimeId=").append(state.getRuntimeId())
+                    .append("\nnombre guardado=").append(state.getVanillaState());
+        }
+        return out.toString();
     }
 
     @Override public boolean setBlock(int x, int y, int z, Blk block) {

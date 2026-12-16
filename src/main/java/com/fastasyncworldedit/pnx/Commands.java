@@ -25,6 +25,74 @@ public final class Commands {
     static final String ERR = "§c[FAWE] §r";
     private static final String BUSY = "Ya tienes una operación por lotes en curso. Usa //cancel para detenerla.";
 
+    /** Diagnóstico: muestra cómo se leen pos1 y pos2 de tu selección, y cuántos bloques rotos hay dentro. */
+    public static final class DebugBlockCommand extends CommandBase {
+        public DebugBlockCommand() {
+            super("/fawedebug", "Muestra cómo lee FAWE pos1 y pos2, y los bloques rotos de la selección",
+                    "//fawedebug");
+        }
+
+        @Override
+        public boolean execute(Actor sender, String commandLabel, String[] args) {
+            PlayerRef player = requirePlayer(sender);
+            if (player == null) {
+                return true;
+            }
+            Optional<Point> pos1 = Selections.getPos1(player.name());
+            Optional<Point> pos2 = Selections.getPos2(player.name());
+            if (pos1.isEmpty() || pos2.isEmpty()) {
+                sendError(sender, "Define pos1 y pos2 primero (con //pos1, //pos2 o el hacha).");
+                return true;
+            }
+            debugPoint(sender, "pos1", pos1.get());
+            debugPoint(sender, "pos2", pos2.get());
+
+            Optional<Region> region = Selections.region(player.name());
+            if (region.isEmpty()) {
+                sendError(sender, "pos1 y pos2 deben estar en el mismo mundo.");
+                return true;
+            }
+            try {
+                Map<String, Long> broken = RegionEditor.scanBroken(region.get());
+                if (broken.isEmpty()) {
+                    sender.send(OK + "Bloques rotos en la selección: ninguno.");
+                }
+                for (Map.Entry<String, Long> entry : broken.entrySet()) {
+                    sender.send(OK + "Roto en la selección: " + entry.getKey() + " x" + fmt(entry.getValue()));
+                }
+            } catch (RuntimeException e) {
+                sendError(sender, "No se pudo escanear la selección: " + e.getMessage());
+            }
+            return true;
+        }
+
+        private static void debugPoint(Actor sender, String label, Point p) {
+            World world = p.level();
+            sender.send(OK + label + " (" + p.x() + ", " + p.y() + ", " + p.z() + ")");
+            for (int layer = 0; layer <= world.maxBlockLayer(); layer++) {
+                Blk blk;
+                try {
+                    blk = world.block(p.x(), p.y(), p.z(), layer);
+                } catch (RuntimeException e) {
+                    sender.send(ERR + "  capa " + layer + ": error al leer: " + e);
+                    continue;
+                }
+                if (blk == null) {
+                    sender.send(OK + "  capa " + layer + ": sin bloque (null)");
+                    continue;
+                }
+                sender.send(OK + "  capa " + layer + ": id=" + blk.id() + " diagnostico=" + blk.diagnosticId()
+                        + " desconocido=" + blk.unknown() + " roto=" + RegionEditor.isBroken(blk));
+                String debug = world.debugBlock(p.x(), p.y(), p.z(), layer);
+                if (debug != null) {
+                    for (String line : debug.split("\n")) {
+                        sender.send(OK + "    " + line);
+                    }
+                }
+            }
+        }
+    }
+
     private Commands() {
     }
 
@@ -60,7 +128,7 @@ public final class Commands {
                 new PlayerShapeCommand("hpyramid", "Pirámide hueca centrada en tu posición", 5, 30,
                         "bloques de pirámide hueca", RegionEditor::hollowPyramid),
                 new EraseCommand(), new LayerCommand(true), new LayerCommand(false), new ItemIdCommand(), new CancelCommand(),
-                new ScatterCommand(), new InfoCommand(),
+                new ScatterCommand(), new InfoCommand(), new DebugBlockCommand(),
                 new FaweHelpCommand()
         );
     }
