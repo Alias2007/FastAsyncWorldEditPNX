@@ -186,7 +186,8 @@ public final class Clipboard {
             for (int y = 0; y < clip.sizeY(); y++) {
                 for (int z = 0; z < clip.sizeZ(); z++) {
                     Blk b = clip.blockAt((x * clip.sizeY() + y) * clip.sizeZ() + z);
-                    if (b == null) {
+                    if (b == null || !b.placeable()) {
+                        if (b != null) failed[0]++;
                         continue;
                     }
                     int wx = baseX + x;
