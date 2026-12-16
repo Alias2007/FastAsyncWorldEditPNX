@@ -5,6 +5,14 @@ public interface World {
 
     String name();
 
+    /**
+     * Compara mundos aunque el adaptador se haya creado de nuevo para la misma dimensión.
+     * Los nombres de mundo son únicos dentro de un servidor Nukkit.
+     */
+    default boolean sameWorld(World other) {
+        return other != null && (this == other || name().equalsIgnoreCase(other.name()));
+    }
+
     /** Bloque en (x, y, z), o null si no se puede leer. */
     Blk block(int x, int y, int z);
 
