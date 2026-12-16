@@ -1,5 +1,7 @@
 package com.fastasyncworldedit.pnx.platform;
 
+import java.util.Map;
+
 /** Fábrica de bloques del servidor, con el registro de ids que el servidor conoce. */
 public interface Blocks {
 
