@@ -60,7 +60,7 @@ public final class Selections {
     public static Optional<Region> region(String player) {
         Point a = POS1.get(player);
         Point b = POS2.get(player);
-        if (a == null || b == null || a.level() != b.level()) {
+        if (a == null || b == null || !a.level().sameWorld(b.level())) {
             return Optional.empty();
         }
         return Optional.of(Region.of(a, b));
