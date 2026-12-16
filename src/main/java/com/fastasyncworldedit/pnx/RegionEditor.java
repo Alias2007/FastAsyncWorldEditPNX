@@ -27,6 +27,9 @@ public final class RegionEditor {
      */
     public static final long STACK_MAX_VOLUME = 100_000_000_000_000L;
 
+    /** Tope de la selección base de //stack, que se copia completa en memoria. */
+    public static final long STACK_BASE_MAX_VOLUME = 1_000_000_000_000L;
+
     /**
      * Límite de bloques para las operaciones por lotes (//set, //replace, //walls, //faces, //undo, //redo).
      * Se reparten entre ticks y se pueden cancelar con //cancel.

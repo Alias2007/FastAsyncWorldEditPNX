@@ -470,9 +470,9 @@ public final class BatchJob {
      * La región original se copia una sola vez y cada repetición se coloca pegada a la anterior.
      */
     public static BatchJob stack(Region region, int dx, int dy, int dz, int count) {
-        if (region.volume() > RegionEditor.MAX_VOLUME) {
+        if (region.volume() > RegionEditor.STACK_BASE_MAX_VOLUME) {
             throw new IllegalArgumentException("La selección base de //stack no puede superar "
-                    + RegionEditor.MAX_VOLUME + " bloques.");
+                    + RegionEditor.STACK_BASE_MAX_VOLUME + " bloques.");
         }
         if (count < 1 || count > RegionEditor.STACK_MAX_COUNT) {
             throw new IllegalArgumentException("La cantidad de //stack debe estar entre 1 y "

@@ -1077,9 +1077,9 @@ public final class Commands {
                 return true;
             }
             Region region = optional.get();
-            if (region.volume() > RegionEditor.MAX_VOLUME) {
+            if (region.volume() > RegionEditor.STACK_BASE_MAX_VOLUME) {
                 sendError(sender, "La selección base de //stack tiene un máximo de "
-                        + fmt(RegionEditor.MAX_VOLUME) + " bloques para copiarla de forma segura.");
+                        + fmt(RegionEditor.STACK_BASE_MAX_VOLUME) + " bloques para copiarla.");
                 return true;
             }
             long total = region.volume() * (long) n;

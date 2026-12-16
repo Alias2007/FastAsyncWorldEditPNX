@@ -124,8 +124,14 @@ public final class Clipboard {
         int sx = region.maxX() - region.minX() + 1;
         int sy = region.maxY() - region.minY() + 1;
         int sz = region.maxZ() - region.minZ() + 1;
+        // Los índices del portapapeles son int: una selección más grande desbordaría y copiaría mal.
+        long volume = (long) sx * sy * sz;
+        if (volume > Integer.MAX_VALUE - 8L) {
+            throw new IllegalArgumentException("La selección tiene " + volume + " bloques; el máximo copiable es "
+                    + (Integer.MAX_VALUE - 8) + ".");
+        }
         World level = region.level();
-        int[] indices = new int[sx * sy * sz];
+        int[] indices = new int[(int) volume];
         // Un solo objeto por tipo de bloque (runtime id): la paleta tiene una entrada por tipo.
         List<Blk> palette = new ArrayList<>();
         palette.add(null);
