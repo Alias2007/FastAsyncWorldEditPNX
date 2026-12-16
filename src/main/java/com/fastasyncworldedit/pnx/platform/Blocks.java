@@ -15,6 +15,16 @@ public interface Blocks {
     /** Bloque de un id canónico ya registrado. Null si no se puede crear. */
     Blk get(String canonicalId);
 
+    /**
+     * Intenta materializar un bloque con sus estados originales. Los adaptadores antiguos
+     * conservan el bloque base como compatibilidad.
+     *
+     * @param dataVersion versión de estados de la edición de origen; 0 usa la paleta actual
+     */
+    default Blk getState(String canonicalId, Map<String, String> states, int dataVersion) {
+        return get(canonicalId);
+    }
+
     /** True si el servidor tiene registrado este id canónico. */
     boolean registered(String id);
 }
