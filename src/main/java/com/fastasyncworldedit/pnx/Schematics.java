@@ -290,10 +290,10 @@ public final class Schematics {
                         Blk resolved = resolveJava(id, metadata);
                         if (resolved == null) {
                             String unknownId = "legacy:" + id + ":" + metadata;
-                            if (!unknown.contains(unknownId)) {
-                                unknown.add(unknownId);
-                            }
-                            resolved = fallback;
+                            if (!unknown.contains(unknownId)) unknown.add(unknownId);
+                            String preserved = LegacyNames.javaLegacyState(id, metadata);
+                            resolved = new PortableBlk(preserved == null ? "legacy:" + id : preserved,
+                                    Map.of(), id, metadata);
                             unresolved[key] = true;
                         }
                         palette.add(resolved);
@@ -377,10 +377,8 @@ public final class Schematics {
                         String id = ids[paletteIndex];
                         Blk resolved = resolveSponge(keys[paletteIndex]);
                         if (resolved == null) {
-                            if (!unknown.contains(id)) {
-                                unknown.add(id);
-                            }
-                            resolved = fallback;
+                            if (!unknown.contains(id)) unknown.add(id);
+                            resolved = new PortableBlk(id, LegacyNames.stateMap(keys[paletteIndex]));
                             unresolved[paletteIndex] = true;
                         }
                         clipPalette.add(resolved);
@@ -555,6 +553,11 @@ public final class Schematics {
 
     /** Bloque de un id numérico de Java pre-1.13, o null si ningún candidato está registrado en PNX. */
     private static Blk resolveJava(int id, int metadata) {
+        String exact = LegacyNames.javaLegacyState(id, metadata);
+        if (exact != null) {
+            Blk exactBlock = RegionEditor.resolve(normalizeBlockState(exact));
+            if (exactBlock != null) return exactBlock;
+        }
         String picked = LegacyNames.firstRegistered(LegacyNames.javaCandidates(id, metadata), LegacyNames.REGISTERED);
         return picked == null ? null : RegionEditor.resolve(picked);
     }
