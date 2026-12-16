@@ -1046,10 +1046,11 @@ public final class Commands {
         }
     }
 
-    /** //stack <cantidad> <dirección>: repite la selección a continuación en una dirección. */
+    /** //stack <cantidad> <dirección>: repite la selección en lotes sin congelar el servidor. */
     public static final class StackCommand extends CommandBase {
         public StackCommand() {
-            super("/stack", "Repite la selección a continuación en una dirección", "//stack <cantidad> <n|s|e|w|u|d>");
+            super("/stack", "Repite la selección en una dirección (hasta 256 repeticiones)",
+                    "//stack <cantidad 1-256> <n|s|e|w|u|d>");
         }
 
         @Override
@@ -1059,10 +1060,11 @@ public final class Commands {
                 return true;
             }
             if (args.length != 2) {
-                sendError(sender, "Uso: //stack <cantidad> <n|s|e|w|u|d>");
+                sendError(sender, "Uso: //stack <cantidad 1-" + RegionEditor.STACK_MAX_COUNT
+                        + "> <n|s|e|w|u|d>");
                 return true;
             }
-            int n = parseCount(sender, args[0], 1, 64);
+            int n = parseCount(sender, args[0], 1, RegionEditor.STACK_MAX_COUNT);
             if (n < 0) {
                 return true;
             }
@@ -1071,13 +1073,67 @@ public final class Commands {
                 sendError(sender, "Dirección desconocida: " + args[1] + " (usa n, s, e, w, u o d).");
                 return true;
             }
-            Optional<Region> region = requireRegion(sender, player);
-            if (region.isEmpty()) {
+            Optional<Region> optional = requireRegion(sender, player);
+            if (optional.isEmpty()) {
                 return true;
             }
-            runEdit(sender, player, region.get(),
-                    () -> RegionEditor.stack(region.get(), dir.dx, dir.dy, dir.dz, n),
-                    "bloques apilados " + n + " veces hacia " + dir.label);
+            Region region = optional.get();
+            if (region.volume() > RegionEditor.MAX_VOLUME) {
+                sendError(sender, "La selección base de //stack tiene un máximo de "
+                        + fmt(RegionEditor.MAX_VOLUME) + " bloques para copiarla de forma segura.");
+                return true;
+            }
+            long total = region.volume() * (long) n;
+            if (total > RegionEditor.STACK_MAX_VOLUME) {
+                sendError(sender, "El apilado produciría " + fmt(total) + " posiciones; el máximo por operación es "
+                        + fmt(RegionEditor.STACK_MAX_VOLUME) + ". Reduce la cantidad o la selección.");
+                return true;
+            }
+
+            // Comprobar todo el destino antes de empezar, así las copias verticales no
+            // intentan escribir por encima del techo o por debajo del suelo del mundo.
+            long sizeX = (long) region.maxX() - region.minX() + 1L;
+            long sizeY = (long) region.maxY() - region.minY() + 1L;
+            long sizeZ = (long) region.maxZ() - region.minZ() + 1L;
+            long shiftX = dir.dx * sizeX * n;
+            long shiftY = dir.dy * sizeY * n;
+            long shiftZ = dir.dz * sizeZ * n;
+            long endMinX = region.minX() + shiftX;
+            long endMaxX = region.maxX() + shiftX;
+            long endMinY = region.minY() + shiftY;
+            long endMaxY = region.maxY() + shiftY;
+            long endMinZ = region.minZ() + shiftZ;
+            long endMaxZ = region.maxZ() + shiftZ;
+            long lowestY = Math.min(region.minY(), endMinY);
+            long highestY = Math.max(region.maxY(), endMaxY);
+            if (Math.min(region.minX(), endMinX) < Integer.MIN_VALUE
+                    || Math.max(region.maxX(), endMaxX) > Integer.MAX_VALUE
+                    || Math.min(region.minZ(), endMinZ) < Integer.MIN_VALUE
+                    || Math.max(region.maxZ(), endMaxZ) > Integer.MAX_VALUE) {
+                sendError(sender, "El apilado excede los límites de coordenadas del mundo.");
+                return true;
+            }
+            if (lowestY < Integer.MIN_VALUE || highestY > Integer.MAX_VALUE
+                    || !region.level().inYRange((int) lowestY)
+                    || !region.level().inYRange((int) highestY)) {
+                sendError(sender, "El apilado saldría de la altura del mundo. El destino debe quedar dentro de "
+                        + "los límites verticales.");
+                return true;
+            }
+            if (BatchJobs.isRunning(player.name())) {
+                sendError(sender, BUSY);
+                return true;
+            }
+            try {
+                BatchJob job = BatchJob.stack(region, dir.dx, dir.dy, dir.dz, n);
+                String summary = "bloques apilados " + n + " veces hacia " + dir.label;
+                BatchJobs.start(player.name(), sender, summary, job,
+                        edit -> History.push(player.name(), edit));
+            } catch (IllegalArgumentException e) {
+                sendError(sender, e.getMessage());
+            } catch (RuntimeException e) {
+                sendInternalError(sender, e);
+            }
             return true;
         }
     }
