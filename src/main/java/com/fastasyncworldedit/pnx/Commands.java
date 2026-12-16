@@ -1967,7 +1967,7 @@ public final class Commands {
             }
             Optional<Point> a = Selections.getPos1(player.name());
             Optional<Point> b = Selections.getPos2(player.name());
-            if (a.isEmpty() || b.isEmpty() || a.get().level() != b.get().level()) {
+            if (a.isEmpty() || b.isEmpty() || !a.get().level().sameWorld(b.get().level())) {
                 sendError(sender, "Marca pos1 y pos2 en el mismo mundo primero.");
                 return true;
             }
