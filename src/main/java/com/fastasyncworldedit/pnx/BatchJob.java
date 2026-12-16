@@ -466,11 +466,93 @@ public final class BatchJob {
     }
 
     /**
+     * Apila una selección repetida en dirección, guardando los cambios en lotes para no bloquear el servidor.
+     * La región original se copia una sola vez y cada repetición se coloca pegada a la anterior.
+     */
+    public static BatchJob stack(Region region, int dx, int dy, int dz, int count) {
+        if (region.volume() > RegionEditor.MAX_VOLUME) {
+            throw new IllegalArgumentException("La selección base de //stack no puede superar "
+                    + RegionEditor.MAX_VOLUME + " bloques.");
+        }
+        if (count < 1 || count > RegionEditor.STACK_MAX_COUNT) {
+            throw new IllegalArgumentException("La cantidad de //stack debe estar entre 1 y "
+                    + RegionEditor.STACK_MAX_COUNT + ".");
+        }
+        long total = Math.multiplyExact(region.volume(), (long) count);
+        if (total > RegionEditor.STACK_MAX_VOLUME) {
+            throw new IllegalArgumentException("El apilado produciría " + total + " posiciones; el máximo es "
+                    + RegionEditor.STACK_MAX_VOLUME + " bloques por operación.");
+        }
+        Clipboard.Clip clip = Clipboard.copy(region, region.minX(), region.minY(), region.minZ());
+        return new BatchJob(region.level(), new StackSource(clip, region.minX(), region.minY(), region.minZ(),
+                dx, dy, dz, count));
+    }
+
+    /**
      * Pega un portapapeles por lotes, con la esquina mínima en (px+offX, py+offY, pz+offZ).
      * Las celdas vacías (null) no se tocan.
      */
     public static BatchJob paste(Clipboard.Clip clip, World level, int px, int py, int pz) {
         return new BatchJob(level, new ClipSource(clip, px + clip.offX(), py + clip.offY(), pz + clip.offZ()));
+    }
+
+    /** Recorre cada repetición del portapapeles en orden de celda, sin duplicar posiciones. */
+    private static final class StackSource implements Source {
+        private final Clipboard.Clip clip;
+        private final int originX;
+        private final int originY;
+        private final int originZ;
+        private final int dx;
+        private final int dy;
+        private final int dz;
+        private final long perCopy;
+        private final long total;
+        private long index;
+
+        StackSource(Clipboard.Clip clip, int originX, int originY, int originZ,
+                int dx, int dy, int dz, int count) {
+            this.clip = clip;
+            this.originX = originX;
+            this.originY = originY;
+            this.originZ = originZ;
+            this.dx = dx;
+            this.dy = dy;
+            this.dz = dz;
+            this.perCopy = clip.volume();
+            this.total = Math.multiplyExact(perCopy, (long) count);
+        }
+
+        @Override
+        public Target next() {
+            while (index < total) {
+                long current = index++;
+                long copy = current / perCopy + 1L;
+                int cell = (int) (current % perCopy);
+                Blk block = clip.blockAt(cell);
+                if (block == null) {
+                    continue;
+                }
+                long plane = (long) clip.sizeY() * clip.sizeZ();
+                int x = (int) (cell / plane);
+                int y = (cell / clip.sizeZ()) % clip.sizeY();
+                int z = cell % clip.sizeZ();
+                int targetX = Math.toIntExact((long) originX + (long) dx * clip.sizeX() * copy + x);
+                int targetY = Math.toIntExact((long) originY + (long) dy * clip.sizeY() * copy + y);
+                int targetZ = Math.toIntExact((long) originZ + (long) dz * clip.sizeZ() * copy + z);
+                return new Target(targetX, targetY, targetZ, block);
+            }
+            return null;
+        }
+
+        @Override
+        public long total() {
+            return total;
+        }
+
+        @Override
+        public boolean uniquePositions() {
+            return true;
+        }
     }
 
     /**
