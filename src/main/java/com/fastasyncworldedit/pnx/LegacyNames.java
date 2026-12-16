@@ -38,6 +38,54 @@ final class LegacyNames {
      */
     static final Map<String, String> JAVA_TO_BEDROCK = loadJavaToBedrock();
 
+    /** Mapa completo de estados Java legacy (id:metadato) a estados nombrados modernos. */
+    private static final Map<Integer, String> JAVA_LEGACY_STATES = loadJavaLegacyStates();
+
+    /** Obtiene la conversión exacta de un ID/metadato Java anterior a 1.13. */
+    static String javaLegacyState(int id, int metadata) {
+        if (id < 0 || id > 4095) {
+            return null;
+        }
+        return JAVA_LEGACY_STATES.get((id << 4) | (metadata & 0x0f));
+    }
+
+    private static Map<Integer, String> loadJavaLegacyStates() {
+        Map<Integer, String> table = new HashMap<>();
+        try (InputStream in = LegacyNames.class.getResourceAsStream("/java_legacy_blocks.txt")) {
+            if (in == null) {
+                return table;
+            }
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (line.isBlank() || line.startsWith("#")) {
+                        continue;
+                    }
+                    String[] parts = line.trim().split("\\s+", 2);
+                    if (parts.length != 2) {
+                        continue;
+                    }
+                    String[] key = parts[0].split(":", 2);
+                    if (key.length != 2) {
+                        continue;
+                    }
+                    try {
+                        int id = Integer.parseInt(key[0]);
+                        int data = Integer.parseInt(key[1]);
+                        if (id >= 0 && id <= 4095 && data >= 0 && data <= 15) {
+                            table.put((id << 4) | data, parts[1]);
+                        }
+                    } catch (NumberFormatException ignored) {
+                        // Una entrada dañada no debe bloquear el resto del mapa.
+                    }
+                }
+            }
+        } catch (IOException ignored) {
+            table.clear();
+        }
+        return Map.copyOf(table);
+    }
+
     /** Comprueba si un id está registrado en PNX; se usa al elegir entre candidatos. */
     static final Predicate<String> REGISTERED = id -> RegionEditor.canonicalId(id) != null;
     /**
