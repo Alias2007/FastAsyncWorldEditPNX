@@ -22,6 +22,14 @@ public interface Blk {
     /** True si el servidor no tiene este bloque (se lee como desconocido). */
     boolean unknown();
 
+    /**
+     * False para estados de esquemas que el servidor no puede materializar. Se conservan
+     * en el portapapeles, pero nunca se colocan como un bloque sustituto.
+     */
+    default boolean placeable() {
+        return true;
+    }
+
     /** Clave estable de la variante (id y estados), para comparar y guardar en un historial. */
     long runtimeKey();
 }
