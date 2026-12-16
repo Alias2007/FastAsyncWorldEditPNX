@@ -3,7 +3,12 @@ package com.fastasyncworldedit.pnx.platform.nukkitmot;
 import cn.nukkit.block.Block;
 import cn.nukkit.block.BlockUnknown;
 import cn.nukkit.level.Level;
+import cn.nukkit.level.format.Chunk;
+import cn.nukkit.level.format.ChunkSection;
 import cn.nukkit.level.format.generic.BaseFullChunk;
+import cn.nukkit.level.format.leveldb.structure.BlockStateSnapshot;
+import cn.nukkit.level.format.leveldb.structure.LevelDBChunkSection;
+import cn.nukkit.level.format.leveldb.structure.StateBlockStorage;
 import com.fastasyncworldedit.pnx.platform.Blk;
 import com.fastasyncworldedit.pnx.platform.ChunkStore;
 import com.fastasyncworldedit.pnx.platform.World;
@@ -30,6 +35,13 @@ public final class NukkitMotWorld implements World {
         BaseFullChunk chunk = level.getChunk(x >> 4, z >> 4, false);
         if (chunk == null) return null;
 
+        // A state the server does not know keeps its original name only in the chunk palette: Nukkit replaces it with
+        // INFO_UPDATE when the chunk loads, so the raw ID below cannot reveal it. Check the palette first.
+        BlockStateSnapshot unsupported = unsupportedState(chunk, x, y, z, layer);
+        if (unsupported != null) {
+            return NukkitMotBlk.unsupported(level.getBlock(x, y, z, layer, false), unsupported.getVanillaState());
+        }
+
         // Read the raw stored ID/meta before Nukkit materialises the Block object.
         // For an unknown custom ID, some server versions substitute INFO_UPDATE,
         // which otherwise hides the original corrupt ID from the scanner.
@@ -43,6 +55,21 @@ public final class NukkitMotWorld implements World {
             return new NukkitMotBlk(new BlockUnknown(expectedId, rawMeta));
         }
         return new NukkitMotBlk(block);
+    }
+
+    /**
+     * Snapshot del estado guardado en la paleta del chunk si el servidor no lo conoce. Null si es un estado normal
+     * o si el chunk no usa paleta LevelDB (los mundos Java no guardan estados personalizados).
+     */
+    private static BlockStateSnapshot unsupportedState(BaseFullChunk chunk, int x, int y, int z, int layer) {
+        if (!(chunk instanceof Chunk full)) return null;
+        // Same section lookup as getFullBlock: section index y >> 4, section-local y & 0x0f.
+        ChunkSection section = full.getSection(y >> 4);
+        if (!(section instanceof LevelDBChunkSection leveldb)) return null;
+        StateBlockStorage[] storages = leveldb.getStorages();
+        if (storages == null || layer < 0 || layer >= storages.length || storages[layer] == null) return null;
+        BlockStateSnapshot state = storages[layer].getBlockState(x & 0x0f, y & 0x0f, z & 0x0f);
+        return state != null && state.isCustom() ? state : null;
     }
 
     @Override public boolean setBlock(int x, int y, int z, Blk block) {
