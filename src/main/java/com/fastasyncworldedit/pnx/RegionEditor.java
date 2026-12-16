@@ -17,6 +17,12 @@ public final class RegionEditor {
     /** Límite de bloques por operación para no bloquear el hilo principal. */
     public static final long MAX_VOLUME = 1_000_000L;
 
+    /** Máximo de repeticiones permitidas por //stack. */
+    public static final int STACK_MAX_COUNT = 256;
+
+    /** Máximo de celdas copiadas por una sola operación //stack (se procesa por lotes). */
+    public static final long STACK_MAX_VOLUME = 20_000_000L;
+
     /**
      * Límite de bloques para las operaciones por lotes (//set, //replace, //walls, //faces, //undo, //redo).
      * Se reparten entre ticks y se pueden cancelar con //cancel.
