@@ -210,6 +210,10 @@ public final class Schematics {
      * Acepta MCEdit .schematic y Sponge .schem v2/v3 (comprimidos o NBT sin comprimir).
      */
     public static LoadResult load(Path file, Blk fallback) throws IOException {
+        String fileName = file.getFileName().toString().toLowerCase(Locale.ROOT);
+        if (fileName.endsWith(".mcstructure")) {
+            return loadBedrock(NbtIO.readBedrockStructure(file));
+        }
         Map<String, Object> root = NbtIO.read(file);
         // Sponge v3 especifica un compound "Schematic" dentro del compound NBT raíz.
         // También aceptamos los archivos comunes cuyo compound de datos es la propia raíz.
@@ -244,6 +248,112 @@ public final class Schematics {
             return loadSponge(root, palette, bytes, fallback);
         }
         throw new IOException("NBT no reconocido: no es un .schematic MCEdit ni un .schem Sponge v2/v3");
+    }
+
+    /**
+     * Importa estructuras Bedrock .mcstructure (NBT little-endian + zlib interno).
+     * Lee la paleta y el primer layer de block_indices. Los estados se usan para resolver
+     * variantes Bedrock; si no existe equivalencia, se preservan como PortableBlk.
+     */
+    private static LoadResult loadBedrock(Map<String, Object> root) throws IOException {
+        Map<String, Object> structure = compound(root.get("structure"));
+        if (structure == null) throw new IOException(".mcstructure no contiene structure");
+        int[] size = readIntVector(structure.get("size"), "size");
+        if (size.length < 3) throw new IOException(".mcstructure size debe tener 3 valores");
+        int sx = size[0], sy = size[1], sz = size[2];
+        long volume = validateDimensions(sx, sy, sz, false);
+
+        Map<String, Object> paletteRoot = compound(structure.get("palette"));
+        Map<String, Object> defaultPalette = paletteRoot == null ? null : compound(paletteRoot.get("default"));
+        Object rawPalette = defaultPalette == null ? null : defaultPalette.get("block_palette");
+        if (!(rawPalette instanceof List<?> entries) || entries.isEmpty()) {
+            throw new IOException(".mcstructure no contiene palette.default.block_palette");
+        }
+
+        List<Blk> palette = new ArrayList<>();
+        palette.add(null);
+        boolean[] unresolved = new boolean[entries.size()];
+        List<String> unknown = new ArrayList<>();
+        long repaired = 0;
+        for (int i = 0; i < entries.size(); i++) {
+            Map<String, Object> entry = compound(entries.get(i));
+            if (entry == null) throw new IOException("entrada inválida en block_palette: " + i);
+            String name = entry.get("name") instanceof String value ? value : "minecraft:unknown";
+            Map<String, String> states = stringStates(compound(entry.get("states")));
+            Blk resolved = resolveBedrock(name, states);
+            if (resolved == null) {
+                resolved = new PortableBlk(name, states);
+                unresolved[i] = true;
+                if (!unknown.contains(name)) unknown.add(name);
+            }
+            palette.add(resolved);
+        }
+
+        Object rawIndices = structure.get("block_indices");
+        if (!(rawIndices instanceof List<?> layers) || layers.isEmpty()) {
+            throw new IOException(".mcstructure no contiene block_indices");
+        }
+        int[] indices = readIntVector(layers.get(0), "block_indices[0]");
+        if (indices.length < volume) {
+            throw new IOException("block_indices incompleto: " + indices.length + " de " + volume);
+        }
+        Clipboard.Cells cells = Clipboard.Cells.of((int) volume, palette.size());
+        int cursor = 0;
+        for (int y = 0; y < sy; y++) {
+            for (int z = 0; z < sz; z++) {
+                for (int x = 0; x < sx; x++) {
+                    int paletteIndex = indices[cursor++];
+                    if (paletteIndex < 0) {
+                        cells.set((x * sy + y) * sz + z, 0);
+                        continue;
+                    }
+                    if (paletteIndex >= entries.size()) {
+                        throw new IOException("block_indices contiene índice fuera de paleta: " + paletteIndex);
+                    }
+                    if (unresolved[paletteIndex]) repaired++;
+                    cells.set((x * sy + y) * sz + z, paletteIndex + 1);
+                }
+            }
+        }
+        return new LoadResult(new Clipboard.Clip(sx, sy, sz, 0, 0, 0,
+                palette.toArray(new Blk[0]), cells), repaired, List.copyOf(unknown), "Bedrock .mcstructure");
+    }
+
+    private static Blk resolveBedrock(String name, Map<String, String> states) {
+        String direct = RegionEditor.canonicalId(name);
+        if (direct != null) {
+            Blk block = RegionEditor.resolve(direct);
+            if (block != null) return block;
+        }
+        for (String candidate : LegacyNames.bedrockCandidates(name, states)) {
+            Blk block = RegionEditor.resolve(candidate);
+            if (block != null) return block;
+        }
+        return null;
+    }
+
+    private static Map<String, String> stringStates(Map<String, Object> source) {
+        if (source == null || source.isEmpty()) return Map.of();
+        Map<String, String> result = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> entry : source.entrySet()) {
+            result.put(entry.getKey(), String.valueOf(entry.getValue()));
+        }
+        return result;
+    }
+
+    private static int[] readIntVector(Object value, String name) throws IOException {
+        if (value instanceof int[] ints) return ints;
+        if (value instanceof List<?> list) {
+            int[] result = new int[list.size()];
+            for (int i = 0; i < list.size(); i++) {
+                if (!(list.get(i) instanceof Number number)) {
+                    throw new IOException(name + " contiene un valor que no es número");
+                }
+                result[i] = number.intValue();
+            }
+            return result;
+        }
+        throw new IOException(name + " no es una lista de enteros");
     }
 
     private static LoadResult loadMcEdit(Map<String, Object> root, Blk fallback) throws IOException {
