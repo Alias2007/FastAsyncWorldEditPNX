@@ -27,6 +27,7 @@ public final class Schematics {
 
     public static final String EXTENSION = ".schematic";
     public static final String SPONGE_EXTENSION = ".schem";
+    public static final String BEDROCK_EXTENSION = ".mcstructure";
 
     private static final String FOLDER = "schematic";
     private static final int MAX_PALETTE = 65_536;
@@ -65,6 +66,10 @@ public final class Schematics {
         return folder(pluginDataFolder).resolve(name + SPONGE_EXTENSION);
     }
 
+    public static Path bedrockFile(File pluginDataFolder, String name) {
+        return folder(pluginDataFolder).resolve(name + BEDROCK_EXTENSION);
+    }
+
     /** Nombres de archivo (con extensión), ordenados y sin duplicados. */
     public static List<String> list(File pluginDataFolder) throws IOException {
         Path dir = folder(pluginDataFolder);
@@ -75,7 +80,8 @@ public final class Schematics {
         try (var stream = Files.list(dir)) {
             stream.map(p -> p.getFileName().toString())
                     .filter(n -> n.toLowerCase(Locale.ROOT).endsWith(EXTENSION)
-                            || n.toLowerCase(Locale.ROOT).endsWith(SPONGE_EXTENSION))
+                            || n.toLowerCase(Locale.ROOT).endsWith(SPONGE_EXTENSION)
+                            || n.toLowerCase(Locale.ROOT).endsWith(BEDROCK_EXTENSION))
                     .forEach(names::add);
         }
         return new ArrayList<>(names);
