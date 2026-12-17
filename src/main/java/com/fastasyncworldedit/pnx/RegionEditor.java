@@ -17,6 +17,12 @@ public final class RegionEditor {
     /** Límite de bloques por operación para no bloquear el hilo principal. */
     public static final long MAX_VOLUME = 1_000_000L;
 
+    /** Radio máximo del cilindro creado por //cyl. */
+    public static final int CYLINDER_MAX_RADIUS = 120;
+
+    /** Altura máxima admitida por //cyl; el volumen efectivo también tiene un límite. */
+    public static final int CYLINDER_MAX_HEIGHT = 384;
+
     /** Máximo de repeticiones permitidas por //stack. */
     public static final int STACK_MAX_COUNT = Integer.MAX_VALUE;
 
@@ -642,6 +648,57 @@ public final class RegionEditor {
             }
         }
         return new Edit(level, region.volume(), log);
+    }
+
+    /**
+     * Crea un cilindro vertical cuyo borde superior comienza en la posición del jugador
+     * y se extiende hacia abajo. Cada columna circular se rellena con el bloque indicado;
+     * usando aire se vacía el terreno bajo los pies. La operación queda registrada para //undo.
+     */
+    public static Edit cylinderDown(World level, int cx, int topY, int cz, int radius, int height, Blk template) {
+        if (radius < 1 || radius > CYLINDER_MAX_RADIUS) {
+            throw new IllegalArgumentException("El radio debe estar entre 1 y " + CYLINDER_MAX_RADIUS + ".");
+        }
+        if (height < 1 || height > CYLINDER_MAX_HEIGHT) {
+            throw new IllegalArgumentException("La altura debe estar entre 1 y " + CYLINDER_MAX_HEIGHT + ".");
+        }
+        if (template == null) {
+            throw new IllegalArgumentException("El bloque no es válido.");
+        }
+
+        long radiusSquared = (long) radius * radius;
+        long columns = 0;
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dz = -radius; dz <= radius; dz++) {
+                if ((long) dx * dx + (long) dz * dz <= radiusSquared) {
+                    columns++;
+                }
+            }
+        }
+        long volume = columns * height;
+        if (volume > MAX_VOLUME) {
+            throw new IllegalArgumentException("El cilindro revisaría " + String.format("%,d", volume)
+                    + " posiciones; el máximo es " + String.format("%,d", MAX_VOLUME)
+                    + ". Reduce el radio o la altura.");
+        }
+
+        ChangeLog log = new ChangeLog();
+        long[] failed = {0L};
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dz = -radius; dz <= radius; dz++) {
+                if ((long) dx * dx + (long) dz * dz > radiusSquared) {
+                    continue;
+                }
+                for (int depth = 0; depth < height; depth++) {
+                    int y = topY - depth;
+                    Change change = placeAt(level, cx + dx, y, cz + dz, template, failed);
+                    if (change != null) {
+                        log.add(change);
+                    }
+                }
+            }
+        }
+        return new Edit(level, volume, log, failed[0]);
     }
 
     /**
