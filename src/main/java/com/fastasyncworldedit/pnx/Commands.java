@@ -1518,16 +1518,19 @@ public final class Commands {
 
     // ---------- formas y transformaciones ----------
 
-    /** Aplica una forma centrada en tu posición (//sphere y //cyl). */
+    /** //sphere usa la brocha esférica; //cyl crea un cilindro desde tus pies hacia abajo. */
     public static final class ShapeCommand extends CommandBase {
         private final Brush.Shape shape;
         private final String usage;
 
         public ShapeCommand(String name, Brush.Shape shape) {
-            super("/" + name, "Crea una " + (shape == Brush.Shape.SPHERE ? "esfera" : "cilindro")
-                    + " centrada en tu posición", "//" + name + " <bloque> [radio]");
+            super("/" + name, shape == Brush.Shape.SPHERE
+                    ? "Crea una esfera centrada en tu posición"
+                    : "Crea un cilindro desde tus pies hacia abajo",
+                    "//" + name + " <bloque> [radio]" + (shape == Brush.Shape.CYLINDER ? " [altura]" : ""));
             this.shape = shape;
-            this.usage = "//" + name + " <bloque> [radio]";
+            this.usage = "//" + name + " <bloque> [radio]"
+                    + (shape == Brush.Shape.CYLINDER ? " [altura]" : "");
         }
 
         @Override
@@ -1536,7 +1539,8 @@ public final class Commands {
             if (player == null) {
                 return true;
             }
-            if (args.length < 1) {
+            int maxArgs = shape == Brush.Shape.CYLINDER ? 3 : 2;
+            if (args.length < 1 || args.length > maxArgs) {
                 sendError(sender, "Uso: " + usage);
                 return true;
             }
@@ -1545,24 +1549,38 @@ public final class Commands {
                 sendError(sender, "Bloque desconocido para PNX: " + args[0]);
                 return true;
             }
+
             int radius = Brush.DEFAULT_RADIUS;
-            if (args.length > 1) {
-                try {
-                    radius = Integer.parseInt(args[1]);
-                } catch (NumberFormatException e) {
-                    sendError(sender, "El radio debe ser un número entero.");
+            if (args.length >= 2) {
+                int maxRadius = shape == Brush.Shape.CYLINDER
+                        ? RegionEditor.CYLINDER_MAX_RADIUS : Brush.MAX_RADIUS;
+                radius = parseCount(sender, args[1], 1, maxRadius);
+                if (radius < 0) {
                     return true;
                 }
             }
-            if (radius < 1 || radius > Brush.MAX_RADIUS) {
-                sendError(sender, "El radio debe estar entre 1 y " + Brush.MAX_RADIUS + ".");
-                return true;
-            }
+
             Blk template = RegionEditor.resolve(id);
-            Brush.Settings settings = new Brush.Settings(id, shape, radius);
-            applyEdit(sender, player, () -> Brush.apply(player.world(), player.blockX(),
-                    player.blockY(), player.blockZ(), settings, template),
-                    "bloques puestos con " + args[0]);
+            if (shape == Brush.Shape.CYLINDER) {
+                int height = radius * 2 + 1;
+                if (args.length == 3) {
+                    height = parseCount(sender, args[2], 1, RegionEditor.CYLINDER_MAX_HEIGHT);
+                    if (height < 0) {
+                        return true;
+                    }
+                }
+                final int r = radius;
+                final int h = height;
+                applyEdit(sender, player,
+                        () -> RegionEditor.cylinderDown(player.world(), player.blockX(), player.blockY(),
+                                player.blockZ(), r, h, template),
+                        "bloques puestos con " + args[0] + " hacia abajo");
+            } else {
+                Brush.Settings settings = new Brush.Settings(id, shape, radius);
+                applyEdit(sender, player, () -> Brush.apply(player.world(), player.blockX(),
+                        player.blockY(), player.blockZ(), settings, template),
+                        "bloques puestos con " + args[0]);
+            }
             return true;
         }
     }
@@ -2903,7 +2921,8 @@ public final class Commands {
             sender.send("  //green - tierra expuesta al cielo se vuelve césped");
             sender.send("  //fill <bloque> [radio] [profundidad] - rellena huecos bajo tu posición");
             sender.send("  //wand - hacha de selección (click izquierdo = pos1, derecho = pos2)");
-            sender.send("  //sphere, //cyl <bloque> [radio] - esfera o cilindro en tu posición");
+            sender.send("  //sphere <bloque> [radio] - esfera centrada en tu posición");
+            sender.send("  //cyl <bloque> [radio] [altura] - cilindro desde tus pies hacia abajo (radio máximo 120; altura máxima 384 y volumen limitado a 1.000.000)");
             sender.send("  //hollow - vaciar el interior de la selección");
             sender.send("  //flip <x|y|z> - reflejar la selección");
             sender.send("  //up [-f] [-n] <distancia> - subir (cristal bajo los pies; -n sin cristal, -f vuelo)");
