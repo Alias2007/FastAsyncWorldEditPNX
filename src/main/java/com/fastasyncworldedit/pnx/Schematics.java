@@ -567,6 +567,10 @@ public final class Schematics {
         if (classicShorts && (sx > Short.MAX_VALUE || sy > Short.MAX_VALUE || sz > Short.MAX_VALUE)) {
             throw new IOException("el formato .schematic clásico admite como máximo 32767 por dimensión");
         }
+        // Sponge guarda Width/Height/Length como unsigned short: más de 65535 se truncaría al escribir.
+        if (!classicShorts && (sx > 65_535 || sy > 65_535 || sz > 65_535)) {
+            throw new IOException("el formato .schem admite como máximo 65535 por dimensión");
+        }
         long volume = (long) sx * sy * sz;
         if (volume > RegionEditor.SCHEM_MAX_VOLUME) {
             throw new IOException("el esquema tiene " + volume + " bloques; el máximo es " + RegionEditor.SCHEM_MAX_VOLUME);
