@@ -1562,7 +1562,7 @@ public final class Commands {
 
             Blk template = RegionEditor.resolve(id);
             if (shape == Brush.Shape.CYLINDER) {
-                int height = radius * 2 + 1;
+                int height = Math.min(radius * 2 + 1, RegionEditor.maxCylinderHeight(radius));
                 if (args.length == 3) {
                     height = parseCount(sender, args[2], 1, RegionEditor.CYLINDER_MAX_HEIGHT);
                     if (height < 0) {
@@ -1572,7 +1572,7 @@ public final class Commands {
                 final int r = radius;
                 final int h = height;
                 applyEdit(sender, player,
-                        () -> RegionEditor.cylinderDown(player.world(), player.blockX(), player.blockY(),
+                        () -> RegionEditor.cylinderDown(player.world(), player.blockX(), player.blockY() - 1,
                                 player.blockZ(), r, h, template),
                         "bloques puestos con " + args[0] + " hacia abajo");
             } else {
@@ -2922,7 +2922,7 @@ public final class Commands {
             sender.send("  //fill <bloque> [radio] [profundidad] - rellena huecos bajo tu posición");
             sender.send("  //wand - hacha de selección (click izquierdo = pos1, derecho = pos2)");
             sender.send("  //sphere <bloque> [radio] - esfera centrada en tu posición");
-            sender.send("  //cyl <bloque> [radio] [altura] - cilindro desde tus pies hacia abajo (radio máximo 120; altura máxima 384 y volumen limitado a 1.000.000)");
+            sender.send("  //cyl <bloque> [radio] [altura] - cilindro desde el bloque bajo tus pies hacia abajo (radio máximo 120; volumen máximo 1.000.000)");
             sender.send("  //hollow - vaciar el interior de la selección");
             sender.send("  //flip <x|y|z> - reflejar la selección");
             sender.send("  //up [-f] [-n] <distancia> - subir (cristal bajo los pies; -n sin cristal, -f vuelo)");
