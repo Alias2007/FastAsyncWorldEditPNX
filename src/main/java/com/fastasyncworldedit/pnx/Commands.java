@@ -1518,7 +1518,7 @@ public final class Commands {
 
     // ---------- formas y transformaciones ----------
 
-    /** //sphere usa la brocha esférica; //cyl crea un cilindro desde tus pies hacia abajo. */
+    /** //sphere usa la brocha esférica; //cyl crea un cilindro desde tu posición hacia arriba. */
     public static final class ShapeCommand extends CommandBase {
         private final Brush.Shape shape;
         private final String usage;
@@ -1526,7 +1526,7 @@ public final class Commands {
         public ShapeCommand(String name, Brush.Shape shape) {
             super("/" + name, shape == Brush.Shape.SPHERE
                     ? "Crea una esfera centrada en tu posición"
-                    : "Crea un cilindro desde tus pies hacia abajo",
+                    : "Crea un cilindro desde tu posición hacia arriba",
                     "//" + name + " <bloque> [radio]" + (shape == Brush.Shape.CYLINDER ? " [altura]" : ""));
             this.shape = shape;
             this.usage = "//" + name + " <bloque> [radio]"
@@ -1572,7 +1572,7 @@ public final class Commands {
                 final int r = radius;
                 final int h = height;
                 applyEdit(sender, player,
-                        () -> RegionEditor.cylinderDown(player.world(), player.blockX(), player.blockY() - 1,
+                        () -> RegionEditor.cylinderUp(player.world(), player.blockX(), player.blockY(),
                                 player.blockZ(), r, h, template),
                         "bloques puestos con " + args[0] + " hacia abajo");
             } else {
@@ -2922,7 +2922,7 @@ public final class Commands {
             sender.send("  //fill <bloque> [radio] [profundidad] - rellena huecos bajo tu posición");
             sender.send("  //wand - hacha de selección (click izquierdo = pos1, derecho = pos2)");
             sender.send("  //sphere <bloque> [radio] - esfera centrada en tu posición");
-            sender.send("  //cyl <bloque> [radio] [altura] - cilindro desde el bloque bajo tus pies hacia abajo (radio máximo 120; volumen máximo 1.000.000)");
+            sender.send("  //cyl <bloque> [radio] [altura] - cilindro desde tu posición hacia arriba (radio máximo 120; volumen máximo 1.000.000)");
             sender.send("  //hollow - vaciar el interior de la selección");
             sender.send("  //flip <x|y|z> - reflejar la selección");
             sender.send("  //up [-f] [-n] <distancia> - subir (cristal bajo los pies; -n sin cristal, -f vuelo)");
