@@ -224,6 +224,27 @@ final class NukkitMotBlocks implements Blocks {
                 nukkitId = BlockID.SIGN_POST;
                 damage = metadata & 0x0F;
             }
+            // En Java 188-192 son vallas de madera; en Nukkit-MOT esos ids son bloques de comando y cristales.
+            case 188 -> {
+                nukkitId = 85;
+                damage = 1;
+            }
+            case 189 -> {
+                nukkitId = 85;
+                damage = 2;
+            }
+            case 190 -> {
+                nukkitId = 85;
+                damage = 3;
+            }
+            case 191 -> {
+                nukkitId = 85;
+                damage = 5;
+            }
+            case 192 -> {
+                nukkitId = 85;
+                damage = 4;
+            }
             default -> {
                 // El resto usa la numeración legacy de Nukkit-MOT, que coincide con la de Java en la mayoría de bloques.
                 if (javaId < 0 || javaId > 255) {

@@ -2,6 +2,7 @@ package com.fastasyncworldedit.pnx;
 
 import com.fastasyncworldedit.pnx.platform.*;
 
+import java.io.IOException;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
@@ -47,6 +48,13 @@ public final class BatchJobs {
      */
     public static void start(String player, Actor sender, String summary, BatchJob job,
             Consumer<RegionEditor.Edit> onDone) {
+        try {
+            // Antes de tocar el mundo: si el //undo no cabe en disco, la operación no empieza.
+            ChangeLog.checkUndoSpace(job.total());
+        } catch (IOException e) {
+            say(sender, Commands.ERR + "No se inicia la operación: " + e.getMessage());
+            return;
+        }
         Running run = new Running(sender, summary, job, onDone);
         RUNNING.put(player, run);
         say(sender, Commands.OK + "Operación por lotes iniciada: " + summary + " (" + fmt(job.total())

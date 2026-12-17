@@ -190,9 +190,48 @@ public final class ChangeLog implements Iterable<RegionEditor.Change> {
         };
     }
 
+    /** Bytes en disco por cambio: cuatro enteros de posición, la capa y el índice de paleta. */
+    public static final long BYTES_PER_CHANGE = 20L;
+
+    /**
+     * Carpeta donde se guardan los archivos de //undo: dentro de la carpeta del plugin (suele tener más
+     * espacio que /tmp). Si no está disponible, se usa la carpeta temporal del sistema.
+     */
+    static Path spillDirectory() throws IOException {
+        Path dir = null;
+        try {
+            dir = Path.of(Platform.host().pluginFolder(), "undo");
+            Files.createDirectories(dir);
+        } catch (RuntimeException | IOException ignored) {
+            dir = null;
+        }
+        return dir;
+    }
+
+    /**
+     * Comprueba que hay espacio para guardar el //undo de una operación antes de empezar a cambiar el mundo.
+     * Si no lo hay, la operación se corta al principio y el mundo queda como estaba.
+     *
+     * @throws IOException si no hay espacio suficiente
+     */
+    public static void checkUndoSpace(long changes) throws IOException {
+        Path dir = spillDirectory();
+        if (dir == null) {
+            dir = Path.of(System.getProperty("java.io.tmpdir"));
+        }
+        long needed = changes * BYTES_PER_CHANGE;
+        long usable = Files.getFileStore(dir).getUsableSpace();
+        if (usable < needed + needed / 10) {
+            throw new IOException("el //undo de " + changes + " bloques necesita unos " + (needed >> 20)
+                    + " MB libres en " + dir + " y solo hay " + (usable >> 20) + " MB");
+        }
+    }
+
     private void spill() {
         try {
-            file = Files.createTempFile("fawe-undo-", ".bin");
+            Path dir = spillDirectory();
+            file = dir == null ? Files.createTempFile("fawe-undo-", ".bin")
+                    : Files.createTempFile(dir, "fawe-undo-", ".bin");
             file.toFile().deleteOnExit();
             writer = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(file), BUFFER_BYTES));
             for (RegionEditor.Change change : memory) {
