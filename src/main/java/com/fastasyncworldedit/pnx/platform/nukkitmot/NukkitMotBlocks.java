@@ -225,12 +225,21 @@ final class NukkitMotBlocks implements Blocks {
                 damage = metadata & 0x0F;
             }
             default -> {
-                return null;
+                // El resto usa la numeración legacy de Nukkit-MOT, que coincide con la de Java en la mayoría de bloques.
+                if (javaId < 0 || javaId > 255) {
+                    return null;
+                }
+                nukkitId = javaId;
+                damage = metadata;
             }
         }
         try {
             Block block = Block.get(nukkitId, damage);
-            return block == null || block instanceof cn.nukkit.block.BlockUnknown ? null : new NukkitMotBlk(block);
+            // Nukkit-MOT devuelve otro bloque (p. ej. INFO_UPDATE) si el id no existe: eso no es una equivalencia.
+            if (block == null || block instanceof cn.nukkit.block.BlockUnknown || block.getId() != nukkitId) {
+                return null;
+            }
+            return new NukkitMotBlk(block);
         } catch (RuntimeException e) {
             return null;
         }
