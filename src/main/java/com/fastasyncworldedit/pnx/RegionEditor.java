@@ -669,10 +669,10 @@ public final class RegionEditor {
 
     /**
      * Crea un cilindro vertical cuyo borde superior comienza en la posición del jugador
-     * y se extiende hacia abajo. Cada columna circular se rellena con el bloque indicado;
-     * usando aire se vacía el terreno bajo los pies. La operación queda registrada para //undo.
+     * y se extiende hacia arriba. Cada columna circular se rellena con el bloque indicado;
+     * usando aire se vacían los bloques desde tu posición hacia arriba. La operación queda registrada para //undo.
      */
-    public static Edit cylinderDown(World level, int cx, int topY, int cz, int radius, int height, Blk template) {
+    public static Edit cylinderUp(World level, int cx, int topY, int cz, int radius, int height, Blk template) {
         if (radius < 1 || radius > CYLINDER_MAX_RADIUS) {
             throw new IllegalArgumentException("El radio debe estar entre 1 y " + CYLINDER_MAX_RADIUS + ".");
         }
@@ -707,7 +707,7 @@ public final class RegionEditor {
                     continue;
                 }
                 for (int depth = 0; depth < height; depth++) {
-                    int y = topY - depth;
+                    int y = topY + depth;
                     Change change = placeAt(level, cx + dx, y, cz + dz, template, failed);
                     if (change != null) {
                         log.add(change);
