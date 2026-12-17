@@ -85,6 +85,11 @@ public final class RegionEditor {
         return Platform.host().blocks().get(canonical);
     }
 
+    /** Bloque Java pre-1.13 por id y metadato, si el servidor tiene equivalencia directa. Null si no. */
+    public static Blk resolveLegacy(int id, int metadata) {
+        return Platform.host().blocks().legacy(id, metadata);
+    }
+
     /** @return el id canónico registrado en PNX, o null si no existe. */
     public static String canonicalId(String input) {
         return Platform.host().blocks().canonicalId(input);

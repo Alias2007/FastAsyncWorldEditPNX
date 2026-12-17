@@ -192,6 +192,50 @@ final class NukkitMotBlocks implements Blocks {
         return id == null ? null : blockName(id);
     }
 
+    /**
+     * Equivalencias directas por id numérico de Java pre-1.13 (madera, losas de madera y carteles), con el
+     * metadato traducido al de Nukkit-MOT. El eje de los troncos no se conserva: solo el tipo de madera.
+     */
+    @Override
+    public Blk legacy(int javaId, int metadata) {
+        int nukkitId;
+        int damage;
+        switch (javaId) {
+            case 5 -> {
+                if (metadata < 0 || metadata > 5) {
+                    return null;
+                }
+                nukkitId = BlockID.PLANKS;
+                damage = metadata;
+            }
+            case 17 -> {
+                nukkitId = BlockID.WOOD;
+                damage = metadata & 0x03;
+            }
+            case 126 -> {
+                nukkitId = BlockID.WOODEN_SLAB;
+                damage = metadata & 0x0F;
+            }
+            case 125 -> {
+                nukkitId = BlockID.DOUBLE_WOODEN_SLAB;
+                damage = metadata & 0x07;
+            }
+            case 63 -> {
+                nukkitId = BlockID.SIGN_POST;
+                damage = metadata & 0x0F;
+            }
+            default -> {
+                return null;
+            }
+        }
+        try {
+            Block block = Block.get(nukkitId, damage);
+            return block == null || block instanceof cn.nukkit.block.BlockUnknown ? null : new NukkitMotBlk(block);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
     @Override
     public Blk get(String canonicalId) {
         if (canonicalId == null) {

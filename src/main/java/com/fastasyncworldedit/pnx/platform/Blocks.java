@@ -25,6 +25,14 @@ public interface Blocks {
         return get(canonicalId);
     }
 
+    /**
+     * Bloque Java pre-1.13 por id y metadato, si el servidor tiene una equivalencia directa.
+     * Los adaptadores que solo conocen nombres devuelven null y se usa el camino por nombre.
+     */
+    default Blk legacy(int javaId, int metadata) {
+        return null;
+    }
+
     /** True si el servidor tiene registrado este id canónico. */
     boolean registered(String id);
 }

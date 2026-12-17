@@ -673,6 +673,8 @@ public final class Schematics {
 
     /** Bloque de un id numérico de Java pre-1.13, o null si ningún candidato está registrado en PNX. */
     private static Blk resolveJava(int id, int metadata) {
+        Blk direct = RegionEditor.resolveLegacy(id, metadata);
+        if (direct != null) return direct;
         String exact = LegacyNames.javaLegacyState(id, metadata);
         if (exact != null) {
             Blk exactBlock = RegionEditor.resolve(normalizeBlockState(exact));
