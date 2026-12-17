@@ -1574,7 +1574,7 @@ public final class Commands {
                 applyEdit(sender, player,
                         () -> RegionEditor.cylinderUp(player.world(), player.blockX(), player.blockY(),
                                 player.blockZ(), r, h, template),
-                        "bloques puestos con " + args[0] + " hacia abajo");
+                        "bloques puestos con " + args[0] + " hacia arriba");
             } else {
                 Brush.Settings settings = new Brush.Settings(id, shape, radius);
                 applyEdit(sender, player, () -> Brush.apply(player.world(), player.blockX(),
