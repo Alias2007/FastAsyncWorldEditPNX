@@ -650,6 +650,23 @@ public final class RegionEditor {
         return new Edit(level, region.volume(), log);
     }
 
+    /** Calcula la altura máxima segura de //cyl para un radio determinado. */
+    public static int maxCylinderHeight(int radius) {
+        if (radius < 1 || radius > CYLINDER_MAX_RADIUS) {
+            throw new IllegalArgumentException("El radio debe estar entre 1 y " + CYLINDER_MAX_RADIUS + ".");
+        }
+        long radiusSquared = (long) radius * radius;
+        long columns = 0;
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dz = -radius; dz <= radius; dz++) {
+                if ((long) dx * dx + (long) dz * dz <= radiusSquared) {
+                    columns++;
+                }
+            }
+        }
+        return (int) Math.min(CYLINDER_MAX_HEIGHT, MAX_VOLUME / columns);
+    }
+
     /**
      * Crea un cilindro vertical cuyo borde superior comienza en la posición del jugador
      * y se extiende hacia abajo. Cada columna circular se rellena con el bloque indicado;
