@@ -124,11 +124,11 @@ public final class Clipboard {
         int sx = region.maxX() - region.minX() + 1;
         int sy = region.maxY() - region.minY() + 1;
         int sz = region.maxZ() - region.minZ() + 1;
-        // Los índices del portapapeles son int: una selección más grande desbordaría y copiaría mal.
+        // Los índices del portapapeles son int: COPY_MAX_VOLUME tiene que quedar por debajo de Integer.MAX_VALUE.
         long volume = (long) sx * sy * sz;
-        if (volume > Integer.MAX_VALUE - 8L) {
+        if (volume > RegionEditor.COPY_MAX_VOLUME) {
             throw new IllegalArgumentException("La selección tiene " + volume + " bloques; el máximo copiable es "
-                    + (Integer.MAX_VALUE - 8) + ".");
+                    + RegionEditor.COPY_MAX_VOLUME + ".");
         }
         World level = region.level();
         int[] indices = new int[(int) volume];

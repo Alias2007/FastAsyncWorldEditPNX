@@ -23,6 +23,12 @@ public final class RegionEditor {
     /** Altura máxima admitida por //cyl; el volumen efectivo también tiene un límite. */
     public static final int CYLINDER_MAX_HEIGHT = 384;
 
+    /**
+     * Máximo de bloques que //copy y //cut pueden copiar al portapapeles. El portapapeles guarda una celda por
+     * bloque (1 a 4 bytes), así que este límite es el que de verdad consume RAM; el copy corre en el hilo principal.
+     */
+    public static final long COPY_MAX_VOLUME = 500_000_000L;
+
     /** Máximo de repeticiones permitidas por //stack. */
     public static final int STACK_MAX_COUNT = Integer.MAX_VALUE;
 

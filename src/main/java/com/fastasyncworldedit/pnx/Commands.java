@@ -663,8 +663,8 @@ public final class Commands {
             if (region.isEmpty()) {
                 return true;
             }
-            if (region.get().volume() > RegionEditor.MAX_VOLUME) {
-                sendError(sender, "La selección supera el máximo de " + RegionEditor.MAX_VOLUME + " bloques.");
+            if (region.get().volume() > RegionEditor.COPY_MAX_VOLUME) {
+                sendError(sender, "La selección supera el máximo de " + RegionEditor.COPY_MAX_VOLUME + " bloques.");
                 return true;
             }
             Clipboard.Clip clip = Clipboard.copy(region.get(), player.blockX(), player.blockY(),
@@ -691,8 +691,8 @@ public final class Commands {
                 return true;
             }
             Region r = region.get();
-            if (r.volume() > RegionEditor.MAX_VOLUME) {
-                sendError(sender, "La selección supera el máximo de " + RegionEditor.MAX_VOLUME + " bloques.");
+            if (r.volume() > RegionEditor.COPY_MAX_VOLUME) {
+                sendError(sender, "La selección supera el máximo de " + RegionEditor.COPY_MAX_VOLUME + " bloques.");
                 return true;
             }
             Clipboard.set(player.name(), Clipboard.copy(r, player.blockX(), player.blockY(),
