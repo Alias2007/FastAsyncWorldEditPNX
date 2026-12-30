@@ -689,6 +689,14 @@ public final class Schematics {
      * de Bedrock o de Java 1.13-1.16 con sus estados (madera, color, variante).
      */
     private static Blk resolveSponge(String key) {
+        // Nombres modernos de Java (clay, andesite, spruce_planks...) que en Nukkit-MOT son variantes de un id legacy.
+        int[] legacy = LegacyNames.legacyOfName(key);
+        if (legacy != null) {
+            Blk direct = RegionEditor.resolveLegacy(legacy[0], legacy[1]);
+            if (direct != null) {
+                return direct;
+            }
+        }
         String picked = LegacyNames.repairFor(normalizeBlockState(key), LegacyNames.stateMap(key));
         return picked == null ? null : RegionEditor.resolve(picked);
     }

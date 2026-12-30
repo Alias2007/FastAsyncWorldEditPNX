@@ -41,6 +41,93 @@ final class LegacyNames {
     /** Mapa completo de estados Java legacy (id:metadato) a estados nombrados modernos. */
     private static final Map<Integer, String> JAVA_LEGACY_STATES = loadJavaLegacyStates();
 
+    /** Una entrada de la tabla Java legacy: id, metadato y los estados de su nombre moderno. */
+    private record LegacyEntry(int id, int meta, Map<String, String> states) {
+    }
+
+    /** Entradas de la tabla por nombre moderno sin prefijo ni estados, en el orden del archivo. */
+    private static final Map<String, List<LegacyEntry>> LEGACY_BY_NAME = loadLegacyByName();
+
+    private static Map<String, List<LegacyEntry>> loadLegacyByName() {
+        Map<String, List<LegacyEntry>> byName = new HashMap<>();
+        try (InputStream in = LegacyNames.class.getResourceAsStream("/java_legacy_blocks.txt")) {
+            if (in == null) {
+                return byName;
+            }
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (line.isBlank() || line.startsWith("#")) {
+                        continue;
+                    }
+                    String[] parts = line.trim().split("\\s+", 2);
+                    if (parts.length != 2) {
+                        continue;
+                    }
+                    String[] key = parts[0].split(":", 2);
+                    if (key.length != 2) {
+                        continue;
+                    }
+                    try {
+                        int id = Integer.parseInt(key[0]);
+                        int data = Integer.parseInt(key[1]);
+                        if (id < 0 || id > 4095 || data < 0 || data > 15) {
+                            continue;
+                        }
+                        String full = parts[1].toLowerCase(Locale.ROOT);
+                        int open = full.indexOf('[');
+                        String bare = open < 0 ? full : full.substring(0, open);
+                        if (bare.startsWith("minecraft:")) {
+                            bare = bare.substring("minecraft:".length());
+                        }
+                        byName.computeIfAbsent(bare, k -> new ArrayList<>())
+                                .add(new LegacyEntry(id, data, stateMap(full)));
+                    } catch (NumberFormatException ignored) {
+                        // Una entrada dañada no debe bloquear el resto del mapa.
+                    }
+                }
+            }
+        } catch (IOException ignored) {
+            byName.clear();
+        }
+        return byName;
+    }
+
+    /**
+     * Id y metadato Java pre-1.13 de un nombre moderno de paleta, como {@code minecraft:spruce_slab[type=top]}.
+     * Solo acepta una entrada cuyos estados estén todos en la paleta; así no se elige una orientación o tipo al azar.
+     *
+     * @return {id, metadato}, o null si la tabla no tiene una entrada que encaje
+     */
+    static int[] legacyOfName(String paletteName) {
+        String full = paletteName.toLowerCase(Locale.ROOT).trim();
+        int open = full.indexOf('[');
+        String bare = open < 0 ? full : full.substring(0, open);
+        if (bare.startsWith("minecraft:")) {
+            bare = bare.substring("minecraft:".length());
+        }
+        List<LegacyEntry> entries = LEGACY_BY_NAME.get(bare);
+        if (entries == null) {
+            return null;
+        }
+        Map<String, String> actual = stateMap(full);
+        for (LegacyEntry entry : entries) {
+            if (statesMatch(entry.states(), actual)) {
+                return new int[] {entry.id(), entry.meta()};
+            }
+        }
+        return null;
+    }
+
+    private static boolean statesMatch(Map<String, String> wanted, Map<String, String> actual) {
+        for (Map.Entry<String, String> state : wanted.entrySet()) {
+            if (!state.getValue().equalsIgnoreCase(actual.get(state.getKey()))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** Obtiene la conversión exacta de un ID/metadato Java anterior a 1.13. */
     static String javaLegacyState(int id, int metadata) {
         if (id < 0 || id > 4095) {

@@ -87,6 +87,10 @@ final class NukkitMotBlocks implements Blocks {
         if (name == null) {
             return "";
         }
+        // Los ids numéricos conservan el signo: "-5" es un id legacy, no el texto "_5".
+        if (name.trim().matches("-?\\d+")) {
+            return name.trim();
+        }
         String s = name.toLowerCase(Locale.ROOT).trim().replace("minecraft:", "")
                 .replace(' ', '_').replace('-', '_');
         return s.startsWith("block_") ? s.substring(6) : s;
@@ -158,7 +162,11 @@ final class NukkitMotBlocks implements Blocks {
     private static Integer numericBlockId(String key) {
         try {
             int id = Integer.parseInt(key);
-            if (id < 0) return null;
+            if (id < 0) {
+                // Igual que Block.get(int): un id negativo -n corresponde al id 255 + n.
+                id = 255 - id;
+                if (id < 0) return null;
+            }
             if (id >= 10000) {
                 return customBlockName(id) == null ? null : id;
             }
@@ -223,6 +231,21 @@ final class NukkitMotBlocks implements Blocks {
             case 63 -> {
                 nukkitId = BlockID.SIGN_POST;
                 damage = metadata & 0x0F;
+            }
+            // Concreto (251) y concreto en polvo (252) de Java: en Nukkit-MOT son los ids 236 y 237.
+            case 251 -> {
+                if (metadata < 0 || metadata > 15) {
+                    return null;
+                }
+                nukkitId = BlockID.CONCRETE;
+                damage = metadata;
+            }
+            case 252 -> {
+                if (metadata < 0 || metadata > 15) {
+                    return null;
+                }
+                nukkitId = BlockID.CONCRETE_POWDER;
+                damage = metadata;
             }
             // En Java 188-192 son vallas de madera; en Nukkit-MOT esos ids son bloques de comando y cristales.
             case 188 -> {
