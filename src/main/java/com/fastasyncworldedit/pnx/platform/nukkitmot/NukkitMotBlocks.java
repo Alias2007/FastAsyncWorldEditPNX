@@ -20,6 +20,8 @@ import java.util.Map;
 final class NukkitMotBlocks implements Blocks {
     private static final Map<String, Integer> IDS = new HashMap<>();
     private static final Map<Integer, String> NAMES = new HashMap<>();
+    /** Nombre de cada variante (id y metadato) de Nukkit-MOT, empaquetado como id * 16 + metadato. */
+    private static final Map<String, Integer> VARIANTS = new HashMap<>();
 
     static {
         refreshRegistry();
@@ -79,6 +81,29 @@ final class NukkitMotBlocks implements Blocks {
                 NAMES.put(id, key);
             } catch (RuntimeException ignored) {
                 // Un bloque defectuoso aislado no debe excluir el resto del registro.
+            }
+        }
+
+        // Block.get(id) solo devuelve el metadato 0. Las variantes (andesite, diorite, mossy_stone_bricks...)
+        // se indexan aparte con su id y metadato reales. Los ids legacy van hasta 255.
+        VARIANTS.clear();
+        for (int id = 0; id < Math.min(registered.length, 256); id++) {
+            if (registered[id] == null) {
+                continue;
+            }
+            for (int meta = 0; meta < 16; meta++) {
+                try {
+                    Block block = Block.get(id, meta);
+                    if (block == null || block instanceof cn.nukkit.block.BlockUnknown || block.getId() != id) {
+                        continue;
+                    }
+                    String key = normalize(block.getName());
+                    if (!key.isEmpty() && !key.equals("unknown")) {
+                        VARIANTS.putIfAbsent(key, id * 16 + meta);
+                    }
+                } catch (RuntimeException ignored) {
+                    // Una variante defectuosa no debe impedir las demás.
+                }
             }
         }
     }
@@ -197,6 +222,9 @@ final class NukkitMotBlocks implements Blocks {
             if (id == null) id = customBlockId(key);
             if (id == null) id = numericBlockId(key);
         }
+        if (id == null && VARIANTS.containsKey(key)) {
+            return "minecraft:" + key;
+        }
         return id == null ? null : blockName(id);
     }
 
@@ -309,7 +337,13 @@ final class NukkitMotBlocks implements Blocks {
             if (id == null) id = numericBlockId(key);
         }
         if (id == null) {
-            return null;
+            Integer packed = VARIANTS.get(key);
+            if (packed == null) {
+                return null;
+            }
+            Block variant = Block.get(packed >> 4, packed & 0x0F);
+            return variant == null || variant instanceof cn.nukkit.block.BlockUnknown
+                    ? null : new NukkitMotBlk(variant);
         }
         Block block = Block.get(id);
         return block == null || block instanceof cn.nukkit.block.BlockUnknown
@@ -353,7 +387,10 @@ final class NukkitMotBlocks implements Blocks {
         }
         // BlockID contains legacy aliases for IDs that may not have an actual Block class.
         // Only Block.list (or Nukkit-MOT's custom registry) establishes a valid block.
-        return blockId != null && registeredId(blockId);
+        if (blockId == null) {
+            return VARIANTS.containsKey(key);
+        }
+        return registeredId(blockId);
     }
 
     static int itemId(String input) {
