@@ -27,6 +27,11 @@ final class NukkitMotBlk implements Blk {
     private final String originalName;
     private final Map<String, String> originalStates;
 
+    /** Bloque de Nukkit-MOT que respalda este adaptador, con su metadato real. */
+    Block nukkitBlock() {
+        return block;
+    }
+
     NukkitMotBlk(Block block) {
         this(block, null, Collections.emptyMap());
     }

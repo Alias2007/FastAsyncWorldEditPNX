@@ -90,11 +90,24 @@ public final class RegionEditor {
      * @return el bloque, o null si el id no existe en el registro de PNX
      */
     public static Blk resolve(String input) {
-        String canonical = canonicalId(input);
+        String text = input == null ? "" : input.trim();
+        // Id numérico con metadato pre-1.13, como 0:0 o 1:5.
+        if (text.matches("-?\\d+:\\d+")) {
+            String[] parts = text.split(":");
+            try {
+                return resolveLegacy(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]));
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        // Nombre con estados, como oak_stairs[facing=east,half=top]: la orientación se traduce al metadato del servidor.
+        int open = text.indexOf('[');
+        String canonical = canonicalId(open < 0 ? text : text.substring(0, open));
         if (canonical == null) {
             return null;
         }
-        return Platform.host().blocks().get(canonical);
+        Map<String, String> states = open < 0 ? Map.of() : LegacyNames.stateMap(text);
+        return Platform.host().blocks().getState(canonical, states, 0);
     }
 
     /** Bloque Java pre-1.13 por id y metadato, si el servidor tiene equivalencia directa. Null si no. */

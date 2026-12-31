@@ -130,8 +130,18 @@ final class LegacyNames {
         }
         // La tabla no lista esta combinación (por ejemplo, powered=true en una puerta): se ignoran los estados que
         // pre-1.13 no guardaba, pero se conservan la mitad y la orientación.
+        // Puertas: la mitad superior no guarda la orientación ni la bisagra en pre-1.13. El resto conserva facing.
+        Set<String> relaxed = bare.endsWith("_door")
+                ? Set.of("hinge", "powered", "open", "facing")
+                : Set.of("hinge", "powered", "open");
         for (LegacyEntry entry : entries) {
-            if (statesMatch(entry.states(), actual, Set.of("hinge", "powered", "open", "facing"))) {
+            if (statesMatch(entry.states(), actual, relaxed)) {
+                return new int[] {entry.id(), entry.meta()};
+            }
+        }
+        // Estados de forma que pre-1.13 no distinguía (escalera curva, cama ocupada): se conserva la orientación.
+        for (LegacyEntry entry : entries) {
+            if (statesMatch(entry.states(), actual, Set.of("shape", "occupied", "part", "powered", "open", "hinge"))) {
                 return new int[] {entry.id(), entry.meta()};
             }
         }

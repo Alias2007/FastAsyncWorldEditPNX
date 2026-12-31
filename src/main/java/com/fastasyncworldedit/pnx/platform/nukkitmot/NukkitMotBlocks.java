@@ -2,6 +2,7 @@ package com.fastasyncworldedit.pnx.platform.nukkitmot;
 
 import cn.nukkit.block.Block;
 import cn.nukkit.block.BlockID;
+import cn.nukkit.block.BlockUnknown;
 import com.fastasyncworldedit.pnx.platform.Blk;
 import com.fastasyncworldedit.pnx.platform.Blocks;
 
@@ -10,6 +11,7 @@ import java.lang.reflect.Modifier;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Adaptador del registro real de bloques de Nukkit-MOT.
@@ -118,6 +120,8 @@ final class NukkitMotBlocks implements Blocks {
         }
         String s = name.toLowerCase(Locale.ROOT).trim().replace("minecraft:", "")
                 .replace(' ', '_').replace('-', '_');
+        // Java separa antorchas y estandartes de pared en otro nombre; Nukkit usa el mismo nombre y otro metadato.
+        s = s.replace("wall_torch", "torch").replace("wall_banner", "banner");
         return s.startsWith("block_") ? s.substring(6) : s;
     }
 
@@ -226,6 +230,207 @@ final class NukkitMotBlocks implements Blocks {
             return "minecraft:" + key;
         }
         return id == null ? null : blockName(id);
+    }
+
+    /**
+     * Materializa la orientación de un bloque con sus estados Java (facing, half, face, rotation). Nukkit-MOT guarda la
+     * orientación en el metadato, así que se traduce a ese metadato; el resto de estados no se modifica.
+     */
+    @Override
+    public Blk getState(String canonicalId, Map<String, String> states, int dataVersion) {
+        Blk base = get(canonicalId);
+        if (base == null || states == null || states.isEmpty() || base.unknown()
+                || !(base instanceof NukkitMotBlk)) {
+            return base;
+        }
+        String name = canonicalId.startsWith("minecraft:") ? canonicalId.substring("minecraft:".length()) : canonicalId;
+        Integer meta = orientationMeta(name, states);
+        if (meta == null) {
+            return base;
+        }
+        Block current = ((NukkitMotBlk) base).nukkitBlock();
+        // Un estandarte de pared (con facing) usa otro id que el de pie (con rotación).
+        int targetId = name.endsWith("_banner") && states.containsKey("facing") ? BlockID.WALL_BANNER : current.getId();
+        Block placed = Block.get(targetId, meta);
+        if (placed == null || placed instanceof BlockUnknown || placed.getId() != targetId) {
+            return base;
+        }
+        return new NukkitMotBlk(placed);
+    }
+
+    /** Metadato de Nukkit-MOT para la orientación Java de una familia conocida; null si no se traduce. */
+    static Integer orientationMeta(String name, Map<String, String> states) {
+        String facing = states.get("facing");
+        if (name.endsWith("_stairs")) {
+            // Nukkit: 0 este, 1 oeste, 2 sur, 3 norte; +4 si está boca abajo.
+            Integer direction = switch (facing == null ? "" : facing) {
+                case "east" -> 0;
+                case "west" -> 1;
+                case "south" -> 2;
+                case "north" -> 3;
+                default -> null;
+            };
+            return direction == null ? null : direction | ("top".equals(states.get("half")) ? 4 : 0);
+        }
+        if (CHEST_LIKE.contains(name) || name.endsWith("_wall_sign")) {
+            // Nukkit: 2 norte, 3 sur, 4 oeste, 5 este (el mismo criterio que el cofre).
+            return horizontalIndex(facing);
+        }
+        if (name.endsWith("_button")) {
+            String face = states.get("face");
+            Integer meta;
+            if ("floor".equals(face)) {
+                meta = 1;
+            } else if ("ceiling".equals(face)) {
+                meta = 0;
+            } else {
+                meta = horizontalIndex(facing);
+            }
+            if (meta == null) {
+                return null;
+            }
+            // Nukkit usa el bit 0x08 para el botón presionado.
+            return "true".equals(states.get("powered")) ? meta | 8 : meta;
+        }
+        if (name.equals("torch") || name.equals("redstone_torch") || name.equals("soul_torch")) {
+            // Nukkit: 0 de pie; 1 este, 2 oeste, 3 sur, 4 norte (cara de la pared en la que se apoya).
+            if (facing == null) {
+                return 0;
+            }
+            return switch (facing) {
+                case "east" -> 1;
+                case "west" -> 2;
+                case "south" -> 3;
+                case "north" -> 4;
+                default -> null;
+            };
+        }
+        if (name.equals("ladder")) {
+            // Nukkit guarda la cara a la que mira la escalera, con el mismo criterio que los carteles de pared.
+            return horizontalIndex(facing);
+        }
+        if (name.endsWith("trapdoor")) {
+            // Nukkit: 0 sur, 1 norte, 2 este, 3 oeste (borde de la trampilla abierta); +4 arriba; +8 abierta.
+            Integer direction = switch (facing == null ? "" : facing) {
+                case "south" -> 0;
+                case "north" -> 1;
+                case "east" -> 2;
+                case "west" -> 3;
+                default -> null;
+            };
+            if (direction == null) {
+                return null;
+            }
+            int meta = direction;
+            if ("top".equals(states.get("half"))) {
+                meta |= 4;
+            }
+            if ("true".equals(states.get("open"))) {
+                meta |= 8;
+            }
+            return meta;
+        }
+        if (name.endsWith("_door")) {
+            Integer direction = doorIndex(facing);
+            if ("upper".equals(states.get("half"))) {
+                // La mitad superior guarda la bisagra (0x10) y la dirección; el bit 0x02 (energizada) se omite
+                // porque comparte bits con la dirección.
+                int meta = 8;
+                if ("right".equals(states.get("hinge"))) {
+                    meta |= 0x10;
+                }
+                if (direction != null) {
+                    meta |= direction;
+                }
+                return meta;
+            }
+            if (direction == null) {
+                return null;
+            }
+            // La mitad inferior guarda la dirección y si está abierta (0x04).
+            return direction | ("true".equals(states.get("open")) ? 4 : 0);
+        }
+        if (name.endsWith("fence_gate")) {
+            Integer direction = doorIndex(facing);
+            if (direction == null) {
+                return null;
+            }
+            int meta = direction;
+            if ("true".equals(states.get("open"))) {
+                meta |= 4;
+            }
+            if ("true".equals(states.get("in_wall"))) {
+                meta |= 8;
+            }
+            return meta;
+        }
+        if (name.equals("piston") || name.equals("sticky_piston")) {
+            if (facing == null || "true".equals(states.get("extended"))) {
+                return null;
+            }
+            // Nukkit guarda la cara hacia el jugador: en horizontal es opuesta a la dirección de empuje.
+            return switch (facing) {
+                case "up" -> 1;
+                case "down" -> 0;
+                case "north" -> 3;
+                case "south" -> 2;
+                case "west" -> 5;
+                case "east" -> 4;
+                default -> null;
+            };
+        }
+        if (name.endsWith("_bed")) {
+            Integer direction = doorIndex(facing);
+            if (direction == null) {
+                return null;
+            }
+            // La cabeza es el mismo bloque con el bit 0x08; el pie guarda la dirección hacia la cabeza.
+            return "head".equals(states.get("part")) ? direction | 8 : direction;
+        }
+        if (name.endsWith("_banner") && states.containsKey("facing")) {
+            // Estandarte de pared: mismo criterio que los carteles de pared.
+            return horizontalIndex(facing);
+        }
+        if (name.endsWith("_sign") || name.endsWith("_banner")) {
+            // Carteles y estandartes de pie: el metadato es la rotación 0..15.
+            try {
+                int rotation = Integer.parseInt(String.valueOf(states.get("rotation")));
+                return rotation >= 0 && rotation <= 15 ? rotation : null;
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private static final Set<String> CHEST_LIKE = Set.of(
+            "chest", "trapped_chest", "ender_chest", "furnace", "lit_furnace", "dispenser", "dropper");
+
+    /** Dirección horizontal de puertas, portones y camas en Nukkit: 0 sur, 1 oeste, 2 norte, 3 este. */
+    private static Integer doorIndex(String facing) {
+        if (facing == null) {
+            return null;
+        }
+        return switch (facing) {
+            case "south" -> 0;
+            case "west" -> 1;
+            case "north" -> 2;
+            case "east" -> 3;
+            default -> null;
+        };
+    }
+
+    private static Integer horizontalIndex(String facing) {
+        if (facing == null) {
+            return null;
+        }
+        return switch (facing) {
+            case "north" -> 2;
+            case "south" -> 3;
+            case "west" -> 4;
+            case "east" -> 5;
+            default -> null;
+        };
     }
 
     /**
