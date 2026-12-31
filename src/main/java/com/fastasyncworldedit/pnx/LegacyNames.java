@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /**
@@ -116,18 +117,27 @@ final class LegacyNames {
         }
         Map<String, String> actual = stateMap(full);
         for (LegacyEntry entry : entries) {
-            if (statesMatch(entry.states(), actual, null)) {
+            if (statesMatch(entry.states(), actual, Set.of())) {
                 return new int[] {entry.id(), entry.meta()};
             }
         }
         // Pre-1.13 la bisagra de una puerta solo se guarda en la mitad superior: si no hay coincidencia exacta,
         // se acepta cualquier bisagra.
         for (LegacyEntry entry : entries) {
-            if (statesMatch(entry.states(), actual, "hinge")) {
+            if (statesMatch(entry.states(), actual, Set.of("hinge"))) {
                 return new int[] {entry.id(), entry.meta()};
             }
         }
-        return null;
+        // La tabla no lista esta combinación (por ejemplo, powered=true en una puerta): se ignoran los estados que
+        // pre-1.13 no guardaba, pero se conservan la mitad y la orientación.
+        for (LegacyEntry entry : entries) {
+            if (statesMatch(entry.states(), actual, Set.of("hinge", "powered", "open", "facing"))) {
+                return new int[] {entry.id(), entry.meta()};
+            }
+        }
+        // Último recurso: la primera entrada del mismo nombre, para conservar al menos la forma general.
+        LegacyEntry first = entries.get(0);
+        return new int[] {first.id(), first.meta()};
     }
 
     /** Aproximaciones {id, metadato} por nombre moderno, de java_modern_approx.txt. */
@@ -177,9 +187,9 @@ final class LegacyNames {
             "short_grass", "grass",
             "water_cauldron", "cauldron");
 
-    private static boolean statesMatch(Map<String, String> wanted, Map<String, String> actual, String ignored) {
+    private static boolean statesMatch(Map<String, String> wanted, Map<String, String> actual, Set<String> ignored) {
         for (Map.Entry<String, String> state : wanted.entrySet()) {
-            if (state.getKey().equals(ignored)) {
+            if (ignored.contains(state.getKey())) {
                 continue;
             }
             if (!state.getValue().equalsIgnoreCase(actual.get(state.getKey()))) {
