@@ -106,21 +106,82 @@ final class LegacyNames {
         if (bare.startsWith("minecraft:")) {
             bare = bare.substring("minecraft:".length());
         }
+        // Nombres de versiones posteriores a 1.13 que pre-1.13 llamaba de otra forma.
+        bare = NAME_ALIASES.getOrDefault(bare, bare);
         List<LegacyEntry> entries = LEGACY_BY_NAME.get(bare);
         if (entries == null) {
-            return null;
+            // Bloques de versiones nuevas sin id pre-1.13: aproximación por forma y color, sin estados.
+            int[] approx = APPROX_BY_NAME.get(bare);
+            return approx == null ? null : approx.clone();
         }
         Map<String, String> actual = stateMap(full);
         for (LegacyEntry entry : entries) {
-            if (statesMatch(entry.states(), actual)) {
+            if (statesMatch(entry.states(), actual, null)) {
+                return new int[] {entry.id(), entry.meta()};
+            }
+        }
+        // Pre-1.13 la bisagra de una puerta solo se guarda en la mitad superior: si no hay coincidencia exacta,
+        // se acepta cualquier bisagra.
+        for (LegacyEntry entry : entries) {
+            if (statesMatch(entry.states(), actual, "hinge")) {
                 return new int[] {entry.id(), entry.meta()};
             }
         }
         return null;
     }
 
-    private static boolean statesMatch(Map<String, String> wanted, Map<String, String> actual) {
+    /** Aproximaciones {id, metadato} por nombre moderno, de java_modern_approx.txt. */
+    private static final Map<String, int[]> APPROX_BY_NAME = loadApproximations();
+
+    private static Map<String, int[]> loadApproximations() {
+        Map<String, int[]> approx = new HashMap<>();
+        try (InputStream in = LegacyNames.class.getResourceAsStream("/java_modern_approx.txt")) {
+            if (in == null) {
+                return approx;
+            }
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (line.isBlank() || line.startsWith("#")) {
+                        continue;
+                    }
+                    String[] parts = line.trim().split("\\s+");
+                    if (parts.length != 2) {
+                        continue;
+                    }
+                    String[] key = parts[1].split(":", 2);
+                    if (key.length != 2) {
+                        continue;
+                    }
+                    try {
+                        int id = Integer.parseInt(key[0]);
+                        int data = Integer.parseInt(key[1]);
+                        if (id >= 0 && id <= 4095 && data >= 0 && data <= 15) {
+                            approx.putIfAbsent(parts[0].toLowerCase(Locale.ROOT), new int[] {id, data});
+                        }
+                    } catch (NumberFormatException ignored) {
+                        // Una línea dañada no debe bloquear el resto.
+                    }
+                }
+            }
+        } catch (IOException ignored) {
+            approx.clear();
+        }
+        return approx;
+    }
+
+    /** Nombres modernos que equivalen a otro nombre de la tabla pre-1.13. */
+    private static final Map<String, String> NAME_ALIASES = Map.of(
+            "smooth_stone_slab", "stone_slab",
+            "smooth_quartz_slab", "quartz_slab",
+            "short_grass", "grass",
+            "water_cauldron", "cauldron");
+
+    private static boolean statesMatch(Map<String, String> wanted, Map<String, String> actual, String ignored) {
         for (Map.Entry<String, String> state : wanted.entrySet()) {
+            if (state.getKey().equals(ignored)) {
+                continue;
+            }
             if (!state.getValue().equalsIgnoreCase(actual.get(state.getKey()))) {
                 return false;
             }
