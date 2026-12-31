@@ -8,7 +8,9 @@ import com.fastasyncworldedit.pnx.platform.Blocks;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -120,9 +122,67 @@ final class NukkitMotBlocks implements Blocks {
         }
         String s = name.toLowerCase(Locale.ROOT).trim().replace("minecraft:", "")
                 .replace(' ', '_').replace('-', '_');
-        // Java separa antorchas y estandartes de pared en otro nombre; Nukkit usa el mismo nombre y otro metadato.
-        s = s.replace("wall_torch", "torch").replace("wall_banner", "banner");
+        // Java separa las antorchas de pared en otro nombre; Nukkit usa el mismo nombre con otro metadato.
+        s = s.replace("wall_torch", "torch");
         return s.startsWith("block_") ? s.substring(6) : s;
+    }
+
+    /** Nombres de Nukkit-MOT que corresponden a un nombre Java (puertas, carteles, trampillas, estandartes). */
+    static List<String> nukkitCandidates(String key) {
+        List<String> out = new ArrayList<>();
+        if (key.equals("oak_door")) {
+            out.add("wooden_door_block");
+            out.add("wood_door_block");
+        }
+        if (key.endsWith("_door")) {
+            out.add(key + "_block");
+        }
+        if (key.equals("oak_sign")) {
+            out.add("sign_post");
+        }
+        if (key.endsWith("_wall_sign")) {
+            out.add(key.replace("dark_oak", "darkoak"));
+        } else if (key.endsWith("_sign")) {
+            String base = key.substring(0, key.length() - "_sign".length());
+            out.add(base + "_standing_sign");
+            out.add(base.replace("dark_oak", "darkoak") + "_standing_sign");
+        }
+        if (key.equals("oak_wall_sign")) {
+            out.add("wall_sign");
+        }
+        if (key.equals("oak_trapdoor")) {
+            out.add("trapdoor");
+        }
+        if (key.endsWith("_banner")) {
+            out.add("banner");
+            out.add("standing_banner");
+        }
+        if (key.startsWith("dark_oak")) {
+            out.add(key.replace("dark_oak", "darkoak"));
+        }
+        return out;
+    }
+
+    /** Id de Nukkit-MOT para un nombre Java que el registro no tiene tal cual; null si no hay equivalente. */
+    private static Integer aliasId(String key) {
+        for (String alias : nukkitCandidates(key)) {
+            Integer id = IDS.get(alias);
+            if (id != null) {
+                return id;
+            }
+        }
+        return null;
+    }
+
+    /** Nombre Java equivalente a un nombre de registro de Nukkit-MOT, para leer sus estados. */
+    private static String orientationName(String name) {
+        String n = name.endsWith("_block") ? name.substring(0, name.length() - "_block".length()) : name;
+        return switch (n) {
+            case "sign_post" -> "oak_sign";
+            case "wall_sign" -> "oak_wall_sign";
+            case "wooden_door", "wood_door" -> "oak_door";
+            default -> n;
+        };
     }
 
     static String blockName(int id) {
@@ -226,6 +286,9 @@ final class NukkitMotBlocks implements Blocks {
             if (id == null) id = customBlockId(key);
             if (id == null) id = numericBlockId(key);
         }
+        if (id == null) {
+            id = aliasId(key);
+        }
         if (id == null && VARIANTS.containsKey(key)) {
             return "minecraft:" + key;
         }
@@ -243,19 +306,31 @@ final class NukkitMotBlocks implements Blocks {
                 || !(base instanceof NukkitMotBlk)) {
             return base;
         }
-        String name = canonicalId.startsWith("minecraft:") ? canonicalId.substring("minecraft:".length()) : canonicalId;
+        String name = orientationName(canonicalId.startsWith("minecraft:")
+                ? canonicalId.substring("minecraft:".length()) : canonicalId);
         Integer meta = orientationMeta(name, states);
         if (meta == null) {
             return base;
         }
         Block current = ((NukkitMotBlk) base).nukkitBlock();
         // Un estandarte de pared (con facing) usa otro id que el de pie (con rotación).
-        int targetId = name.endsWith("_banner") && states.containsKey("facing") ? BlockID.WALL_BANNER : current.getId();
+        boolean banner = name.endsWith("_banner") || name.equals("banner");
+        int targetId = banner && states.containsKey("facing") ? BlockID.WALL_BANNER : current.getId();
         Block placed = Block.get(targetId, meta);
         if (placed == null || placed instanceof BlockUnknown || placed.getId() != targetId) {
             return base;
         }
         return new NukkitMotBlk(placed);
+    }
+
+    @Override
+    public boolean hasOrientation(String canonicalId, Map<String, String> states) {
+        if (canonicalId == null || states == null || states.isEmpty()) {
+            return false;
+        }
+        String name = orientationName(canonicalId.startsWith("minecraft:")
+                ? canonicalId.substring("minecraft:".length()) : canonicalId);
+        return orientationMeta(name, states) != null;
     }
 
     /** Metadato de Nukkit-MOT para la orientación Java de una familia conocida; null si no se traduce. */
@@ -387,11 +462,11 @@ final class NukkitMotBlocks implements Blocks {
             // La cabeza es el mismo bloque con el bit 0x08; el pie guarda la dirección hacia la cabeza.
             return "head".equals(states.get("part")) ? direction | 8 : direction;
         }
-        if (name.endsWith("_banner") && states.containsKey("facing")) {
+        if ((name.endsWith("_banner") || name.equals("banner")) && states.containsKey("facing")) {
             // Estandarte de pared: mismo criterio que los carteles de pared.
             return horizontalIndex(facing);
         }
-        if (name.endsWith("_sign") || name.endsWith("_banner")) {
+        if (name.endsWith("_sign") || name.endsWith("_banner") || name.equals("banner")) {
             // Carteles y estandartes de pie: el metadato es la rotación 0..15.
             try {
                 int rotation = Integer.parseInt(String.valueOf(states.get("rotation")));
@@ -542,6 +617,9 @@ final class NukkitMotBlocks implements Blocks {
             if (id == null) id = numericBlockId(key);
         }
         if (id == null) {
+            id = aliasId(key);
+        }
+        if (id == null) {
             Integer packed = VARIANTS.get(key);
             if (packed == null) {
                 return null;
@@ -592,6 +670,9 @@ final class NukkitMotBlocks implements Blocks {
         }
         // BlockID contains legacy aliases for IDs that may not have an actual Block class.
         // Only Block.list (or Nukkit-MOT's custom registry) establishes a valid block.
+        if (blockId == null) {
+            blockId = aliasId(key);
+        }
         if (blockId == null) {
             return VARIANTS.containsKey(key);
         }

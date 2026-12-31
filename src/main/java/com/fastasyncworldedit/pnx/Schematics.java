@@ -689,6 +689,12 @@ public final class Schematics {
      * de Bedrock o de Java 1.13-1.16 con sus estados (madera, color, variante).
      */
     private static Blk resolveSponge(String key) {
+        // Orientación Java (escalera, puerta, cartel, pistón...): se traduce desde sus estados, porque el metadato
+        // pre-1.13 de la tabla usa otra numeración para pistones, trampillas, botones y puertas.
+        Blk oriented = RegionEditor.resolveOriented(key);
+        if (oriented != null) {
+            return oriented;
+        }
         // Nombres modernos de Java (clay, andesite, spruce_planks...) que en Nukkit-MOT son variantes de un id legacy.
         int[] legacy = LegacyNames.legacyOfName(key);
         if (legacy != null) {

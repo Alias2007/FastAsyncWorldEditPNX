@@ -2808,8 +2808,8 @@ public final class Commands {
                         sender.send(OK + "Esquema '" + file.getFileName() + "' cargado desde "
                                 + result.format() + " en el portapapeles ("
                                 + fmt(result.clip().volume()) + " bloques). Usa //paste para pegarlo.");
-                        sender.send(OK + "Aviso: el portapapeles actual no restaura orientación, estados, "
-                                + "inventarios de cofres, textos de carteles ni entidades.");
+                        sender.send(OK + "Aviso: el portapapeles actual no restaura inventarios de cofres, "
+                                + "textos de carteles ni entidades.");
                         if (result.repaired() > 0) {
                             String ids = String.join(", ", result.unknownIds().stream().limit(10).toList());
                             sendError(sender, "Se conservaron " + fmt(result.repaired())

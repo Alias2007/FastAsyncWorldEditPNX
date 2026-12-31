@@ -110,12 +110,17 @@ final class LegacyNames {
         // Nombres de versiones posteriores a 1.13 que pre-1.13 llamaba de otra forma.
         bare = NAME_ALIASES.getOrDefault(bare, bare);
         List<LegacyEntry> entries = LEGACY_BY_NAME.get(bare);
-        if (entries == null) {
-            // Bloques de versiones nuevas sin id pre-1.13: aproximación por forma y color, sin estados.
-            int[] approx = APPROX_BY_NAME.get(bare);
-            return approx == null ? null : approx.clone();
-        }
         Map<String, String> actual = stateMap(full);
+        if (entries == null) {
+            // Bloques de versiones nuevas sin id pre-1.13: aproximación por forma y color.
+            int[] approx = APPROX_BY_NAME.get(bare);
+            if (approx == null) {
+                return null;
+            }
+            // Las losas de la mitad superior usan el bit 0x08 también en pre-1.13.
+            boolean top = bare.endsWith("_slab") && "top".equals(actual.get("type"));
+            return new int[] {approx[0], approx[1] | (top ? 8 : 0)};
+        }
         for (LegacyEntry entry : entries) {
             if (statesMatch(entry.states(), actual, Set.of())) {
                 return new int[] {entry.id(), entry.meta()};

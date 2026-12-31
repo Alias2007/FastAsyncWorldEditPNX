@@ -121,12 +121,6 @@ potted_azure_bluet 140:0
 potted_wither_rose 140:0
 lily_of_the_valley 37:0
 moss_carpet 171:5
-fire_coral_fan 31:1
-bubble_coral_fan 31:1
-dead_brain_coral 31:1
-fire_coral_wall_fan 31:1
-bubble_coral_wall_fan 31:1
-tube_coral_wall_fan 31:1
 pumpkin 86:0
 
 # Bloques funcionales y de luz
@@ -154,7 +148,6 @@ player_head 144:0
 player_wall_head 144:0
 light_blue_wall_banner 35:0
 white_wall_banner 35:0
-dead_brain_coral 31:1
 dark_oak_stairs 164:0
 spruce_stairs 134:0
 birch_stairs 135:0
@@ -187,3 +180,35 @@ brain_coral_block 35:6
 bubble_coral_block 35:2
 fire_coral_block 35:14
 horn_coral_block 35:4
+andesite_slab 44:0
+mossy_cobblestone_slab 44:3
+tube_coral 35:11
+tube_coral_fan 35:11
+tube_coral_wall_fan 35:11
+dead_tube_coral 1:0
+dead_tube_coral_fan 1:0
+dead_tube_coral_wall_fan 1:0
+brain_coral 35:6
+brain_coral_fan 35:6
+brain_coral_wall_fan 35:6
+dead_brain_coral 1:0
+dead_brain_coral_fan 1:0
+dead_brain_coral_wall_fan 1:0
+bubble_coral 35:2
+bubble_coral_fan 35:2
+bubble_coral_wall_fan 35:2
+dead_bubble_coral 1:0
+dead_bubble_coral_fan 1:0
+dead_bubble_coral_wall_fan 1:0
+fire_coral 35:14
+fire_coral_fan 35:14
+fire_coral_wall_fan 35:14
+dead_fire_coral 1:0
+dead_fire_coral_fan 1:0
+dead_fire_coral_wall_fan 1:0
+horn_coral 35:4
+horn_coral_fan 35:4
+horn_coral_wall_fan 35:4
+dead_horn_coral 1:0
+dead_horn_coral_fan 1:0
+dead_horn_coral_wall_fan 1:0

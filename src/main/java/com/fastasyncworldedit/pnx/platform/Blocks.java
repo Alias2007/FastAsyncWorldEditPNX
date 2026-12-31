@@ -29,6 +29,11 @@ public interface Blocks {
      * Bloque Java pre-1.13 por id y metadato, si el servidor tiene una equivalencia directa.
      * Los adaptadores que solo conocen nombres devuelven null y se usa el camino por nombre.
      */
+    /** true si el servidor traduce estados de orientación (escalera, puerta, cartel...) a su metadato. */
+    default boolean hasOrientation(String canonicalId, Map<String, String> states) {
+        return false;
+    }
+
     default Blk legacy(int javaId, int metadata) {
         return null;
     }

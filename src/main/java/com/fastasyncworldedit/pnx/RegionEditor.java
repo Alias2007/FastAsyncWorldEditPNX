@@ -110,6 +110,24 @@ public final class RegionEditor {
         return Platform.host().blocks().getState(canonical, states, 0);
     }
 
+    /**
+     * Bloque con la orientación de sus estados Java (escalera, puerta, cartel, pistón...), si el servidor la
+     * traduce. Null si el nombre no tiene estados de orientación: en ese caso se usa la tabla pre-1.13.
+     */
+    static Blk resolveOriented(String text) {
+        int open = text.indexOf('[');
+        if (open < 0) {
+            return null;
+        }
+        Map<String, String> states = LegacyNames.stateMap(text);
+        String canonical = canonicalId(text.substring(0, open));
+        Blocks blocks = Platform.host().blocks();
+        if (canonical == null || !blocks.hasOrientation(canonical, states)) {
+            return null;
+        }
+        return blocks.getState(canonical, states, 0);
+    }
+
     /** Bloque Java pre-1.13 por id y metadato, si el servidor tiene equivalencia directa. Null si no. */
     public static Blk resolveLegacy(int id, int metadata) {
         return Platform.host().blocks().legacy(id, metadata);
