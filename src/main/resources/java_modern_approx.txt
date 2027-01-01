@@ -212,3 +212,6 @@ horn_coral_wall_fan 35:4
 dead_horn_coral 1:0
 dead_horn_coral_fan 1:0
 dead_horn_coral_wall_fan 1:0
+granite_slab 44:0
+polished_granite_slab 44:0
+polished_andesite_slab 44:0

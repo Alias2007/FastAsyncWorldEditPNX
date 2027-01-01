@@ -120,9 +120,14 @@ public final class RegionEditor {
             return null;
         }
         Map<String, String> states = LegacyNames.stateMap(text);
-        String canonical = canonicalId(text.substring(0, open));
+        String name = text.substring(0, open);
+        String canonical = canonicalId(name);
+        if (canonical == null) {
+            // Si el registro no conoce el nombre (p. ej. el cráneo de esqueleto), la traducción usa el nombre Java.
+            canonical = "minecraft:" + name.replace("minecraft:", "").trim();
+        }
         Blocks blocks = Platform.host().blocks();
-        if (canonical == null || !blocks.hasOrientation(canonical, states)) {
+        if (!blocks.hasOrientation(canonical, states)) {
             return null;
         }
         return blocks.getState(canonical, states, 0);

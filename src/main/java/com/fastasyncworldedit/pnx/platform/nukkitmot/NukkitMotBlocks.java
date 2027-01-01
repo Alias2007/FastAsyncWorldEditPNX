@@ -160,7 +160,50 @@ final class NukkitMotBlocks implements Blocks {
         if (key.startsWith("dark_oak")) {
             out.add(key.replace("dark_oak", "darkoak"));
         }
+        if (key.endsWith("_log")) {
+            out.add(key.substring(0, key.length() - "_log".length()) + "_wood");
+        }
+        if (key.equals("hay_block")) {
+            out.add("hay_bale");
+        }
+        if (key.equals("water_cauldron") || key.equals("powder_snow_cauldron")) {
+            out.add("cauldron");
+        }
+        if (key.equals("nether_portal")) {
+            out.add("nether_portal_block");
+        }
+        if (key.equals("purpur_pillar")) {
+            out.add("purpur_block");
+        }
+        if (key.equals("jack_o_lantern")) {
+            out.add("jack_o'lantern");
+        }
+        if (key.equals("repeater")) {
+            out.add("unpowered_repeater");
+        }
+        if (key.equals("comparator")) {
+            out.add("unpowered_comparator");
+        }
+        if (key.equals("cocoa")) {
+            out.add("cocoa_beans");
+        }
+        if (key.equals("chipped_anvil")) {
+            out.add("slighty_damaged_anvil");
+        }
+        if (key.equals("damaged_anvil")) {
+            out.add("very_damaged_anvil");
+        }
         return out;
+    }
+
+    /** Nombre de registro (id o variante) para un nombre Java; el mismo nombre si no hay alias. */
+    private static String aliasKey(String key) {
+        for (String alias : nukkitCandidates(key)) {
+            if (IDS.containsKey(alias) || VARIANTS.containsKey(alias)) {
+                return alias;
+            }
+        }
+        return key;
     }
 
     /** Id de Nukkit-MOT para un nombre Java que el registro no tiene tal cual; null si no hay equivalente. */
@@ -176,11 +219,28 @@ final class NukkitMotBlocks implements Blocks {
 
     /** Nombre Java equivalente a un nombre de registro de Nukkit-MOT, para leer sus estados. */
     private static String orientationName(String name) {
+        // Estos nombres terminan en "_block" como parte del propio nombre: no se recortan.
+        if (KEEP_BLOCK_NAMES.contains(name)) {
+            return name;
+        }
+        if (name.equals("purpur_pillar")) {
+            return "purpur_block";
+        }
         String n = name.endsWith("_block") ? name.substring(0, name.length() - "_block".length()) : name;
+        if (n.endsWith("_wood") && !n.startsWith("stripped_") && !BARK_WOODS.contains(n)) {
+            // El registro llama "Oak Wood" al tronco de Nukkit (el de Java es "oak_log").
+            n = n.substring(0, n.length() - "_wood".length()) + "_log";
+        }
         return switch (n) {
             case "sign_post" -> "oak_sign";
             case "wall_sign" -> "oak_wall_sign";
             case "wooden_door", "wood_door" -> "oak_door";
+            case "hay_bale" -> "hay_block";
+            case "unpowered_repeater", "powered_repeater" -> "repeater";
+            case "unpowered_comparator", "powered_comparator" -> "comparator";
+            case "cocoa_beans" -> "cocoa";
+            case "slighty_damaged_anvil" -> "chipped_anvil";
+            case "very_damaged_anvil" -> "damaged_anvil";
             default -> n;
         };
     }
@@ -289,6 +349,12 @@ final class NukkitMotBlocks implements Blocks {
         if (id == null) {
             id = aliasId(key);
         }
+        if (id == null) {
+            String alias = aliasKey(key);
+            if (VARIANTS.containsKey(alias)) {
+                return "minecraft:" + alias;
+            }
+        }
         if (id == null && VARIANTS.containsKey(key)) {
             return "minecraft:" + key;
         }
@@ -302,8 +368,7 @@ final class NukkitMotBlocks implements Blocks {
     @Override
     public Blk getState(String canonicalId, Map<String, String> states, int dataVersion) {
         Blk base = get(canonicalId);
-        if (base == null || states == null || states.isEmpty() || base.unknown()
-                || !(base instanceof NukkitMotBlk)) {
+        if (states == null || states.isEmpty() || canonicalId == null) {
             return base;
         }
         String name = orientationName(canonicalId.startsWith("minecraft:")
@@ -312,15 +377,41 @@ final class NukkitMotBlocks implements Blocks {
         if (meta == null) {
             return base;
         }
-        Block current = ((NukkitMotBlk) base).nukkitBlock();
-        // Un estandarte de pared (con facing) usa otro id que el de pie (con rotación).
-        boolean banner = name.endsWith("_banner") || name.equals("banner");
-        int targetId = banner && states.containsKey("facing") ? BlockID.WALL_BANNER : current.getId();
-        Block placed = Block.get(targetId, meta);
+        Block current;
+        if (base instanceof NukkitMotBlk nukkit && !base.unknown()) {
+            current = nukkit.nukkitBlock();
+        } else if (ORIENTED_IDS.containsKey(name)) {
+            // El nombre del registro no coincide siempre con el de Java (esqueletos, portal, calabaza encendida).
+            current = Block.get(ORIENTED_IDS.get(name));
+        } else {
+            return base;
+        }
+        if (current == null || current instanceof BlockUnknown) {
+            return base;
+        }
+        int targetId = targetId(name, states, current);
+        // Los troncos y las columnas de hueso guardan el tipo de material en los bits 0-1; el eje no lo cambia.
+        boolean keepsType = name.endsWith("_log") || name.equals("bone_block");
+        int value = keepsType ? meta | (current.getDamage() & 0x03) : meta;
+        Block placed = Block.get(targetId, value);
         if (placed == null || placed instanceof BlockUnknown || placed.getId() != targetId) {
             return base;
         }
         return new NukkitMotBlk(placed);
+    }
+
+    /** Id de Nukkit-MOT que recibe la orientación: los estandartes de pared, las cabezas de pistón pegajoso y el resto. */
+    private static int targetId(String name, Map<String, String> states, Block current) {
+        // Un estandarte de pared (con facing) usa otro id que el de pie (con rotación).
+        boolean banner = name.endsWith("_banner") || name.equals("banner");
+        if (banner && states.containsKey("facing")) {
+            return BlockID.WALL_BANNER;
+        }
+        // La cabeza de un pistón pegajoso es otro id en Nukkit-MOT (472).
+        if (name.equals("piston_head") && "sticky".equals(states.get("type"))) {
+            return BlockID.PISTON_HEAD_STICKY;
+        }
+        return ORIENTED_IDS.getOrDefault(name, current.getId());
     }
 
     @Override
@@ -439,7 +530,8 @@ final class NukkitMotBlocks implements Blocks {
             }
             return meta;
         }
-        if (name.equals("piston") || name.equals("sticky_piston")) {
+        if (name.equals("piston") || name.equals("sticky_piston") || name.equals("piston_head")) {
+            // La cabeza de pistón usa el mismo metadato que su pistón (createHead lo copia tal cual).
             if (facing == null || "true".equals(states.get("extended"))) {
                 return null;
             }
@@ -466,6 +558,240 @@ final class NukkitMotBlocks implements Blocks {
             // Estandarte de pared: mismo criterio que los carteles de pared.
             return horizontalIndex(facing);
         }
+        if (BARK_WOODS.contains(name)) {
+            return switch (states.getOrDefault("axis", "y")) {
+                case "x" -> 0x10;
+                case "z" -> 0x20;
+                default -> 0;
+            };
+        }
+        if (name.equals("basalt") || name.equals("polished_basalt")) {
+            // Nukkit: y = 0, x = 1, z = 2 (como setPillarAxis).
+            return switch (states.getOrDefault("axis", "y")) {
+                case "x" -> 1;
+                case "z" -> 2;
+                default -> 0;
+            };
+        }
+        if (name.equals("quartz_pillar")) {
+            // Nukkit: el tipo pilar es 2; los bits de eje son los de los troncos.
+            Integer axis = axisBits(states.getOrDefault("axis", "y"));
+            return axis == null ? null : 2 | axis;
+        }
+        if (name.endsWith("_glazed_terracotta")) {
+            return faceIndex(facing);
+        }
+        if ((name.endsWith("_log") && !name.startsWith("stripped_")) || name.equals("hay_block")
+                || name.equals("bone_block")) {
+            // Nukkit: bits 2-3 del eje (x = 4, z = 8, y = 0). El tipo de material lo une getState.
+            return axisBits(states.get("axis"));
+        }
+        if (name.equals("purpur_block")) {
+            // Columna de púrpura: el tipo pilar es 2 y el eje va en los bits 2-3 (como en la colocación de Nukkit).
+            Integer axis = axisBits(states.get("axis"));
+            return axis == null ? null : 2 | axis;
+        }
+        if (name.equals("lever")) {
+            if (facing == null) {
+                return null;
+            }
+            // Nukkit: 0 abajo (x), 1 este, 2 oeste, 3 sur, 4 norte, 5 arriba (z), 6 arriba (x), 7 abajo (z); +8 encendida.
+            String face = states.get("face");
+            boolean xAxis = "east".equals(facing) || "west".equals(facing);
+            Integer base;
+            if ("floor".equals(face)) {
+                base = xAxis ? 6 : 5;
+            } else if ("ceiling".equals(face)) {
+                base = xAxis ? 0 : 7;
+            } else {
+                base = switch (facing) {
+                    case "east" -> 1;
+                    case "west" -> 2;
+                    case "south" -> 3;
+                    case "north" -> 4;
+                    default -> null;
+                };
+            }
+            if (base == null) {
+                return null;
+            }
+            return "true".equals(states.get("powered")) ? base | 8 : base;
+        }
+        if (name.equals("rail") || name.equals("powered_rail") || name.equals("detector_rail")
+                || name.equals("activator_rail")) {
+            Integer shape = railShape(states.get("shape"));
+            if (shape == null) {
+                return null;
+            }
+            if (name.equals("rail")) {
+                // El riel simple no tiene estado energizado: su metadato completo (0-9) es la forma.
+                return shape;
+            }
+            // Los rieles con energía leen solo los bits 0-2 y usan el 0x08 para activarse: las curvas 8 y 9 no caben.
+            if (shape >= 8) {
+                return null;
+            }
+            return "true".equals(states.get("powered")) ? shape | 8 : shape;
+        }
+        if (name.equals("anvil") || name.equals("chipped_anvil") || name.equals("damaged_anvil")) {
+            // Nukkit: el desgaste del yunque va en los bits 0x04 (ligeramente) y 0x08 (muy dañado).
+            Integer d = doorIndex(facing);
+            if (d == null) {
+                return null;
+            }
+            int wear = name.equals("chipped_anvil") ? 4 : name.equals("damaged_anvil") ? 8 : 0;
+            return d | wear;
+        }
+        if (name.equals("lectern")) {
+            Integer d = doorIndex(facing);
+            if (d == null) {
+                return null;
+            }
+            return "true".equals(states.get("has_book")) ? d | 4 : d;
+        }
+        if (name.equals("campfire") || name.equals("soul_campfire")) {
+            Integer d = doorIndex(facing);
+            if (d == null) {
+                return null;
+            }
+            return "false".equals(states.get("lit")) ? d | 4 : d;
+        }
+        if (name.equals("end_portal_frame")) {
+            Integer d = doorIndex(facing);
+            if (d == null) {
+                return null;
+            }
+            return "true".equals(states.get("eye")) ? d | 4 : d;
+        }
+        if (name.equals("tripwire_hook")) {
+            Integer d = doorIndex(facing);
+            if (d == null) {
+                return null;
+            }
+            int meta = d;
+            if ("true".equals(states.get("attached"))) {
+                meta |= 4;
+            }
+            if ("true".equals(states.get("powered"))) {
+                meta |= 8;
+            }
+            return meta;
+        }
+        if (name.equals("cocoa")) {
+            Integer d = doorIndex(facing);
+            if (d == null) {
+                return null;
+            }
+            return d | (Math.min(Math.max(intState(states, "age", 0), 0), 2) << 2);
+        }
+        if (name.equals("carved_pumpkin") || name.equals("jack_o_lantern")) {
+            // La calabaza tallada y la encendida (linterna de calabaza) comparten dirección.
+            return doorIndex(facing);
+        }
+        if (name.equals("dispenser")) {
+            // Nukkit: la cara de salida en el índice de cara (abajo 0, arriba 1, horizontal 2-5); 0x08 = activado.
+            Integer f = faceIndex(facing);
+            if (f == null) {
+                return null;
+            }
+            return "true".equals(states.get("triggered")) ? f | 8 : f;
+        }
+        if (name.equals("dropper")) {
+            // El dropper de Nukkit solo guarda la cara de salida (su estado activado no va en el metadato).
+            return faceIndex(facing);
+        }
+        if (name.equals("nether_portal")) {
+            // Nukkit: 1 eje x, 2 eje z (los mismos valores que PortalBuilder al crear el portal).
+            return switch (states.getOrDefault("axis", "")) {
+                case "x" -> 1;
+                case "z" -> 2;
+                default -> null;
+            };
+        }
+        if (name.equals("skeleton_skull")) {
+            // En el suelo la rotación va en el NBT ("Rot"), que el metadato no guarda: solo se conserva la cara UP.
+            return 1;
+        }
+        if (name.equals("skeleton_wall_skull")) {
+            return faceIndex(facing);
+        }
+        if (name.equals("end_rod")) {
+            if (facing == null) {
+                return null;
+            }
+            // Mismo criterio que la colocación de Nukkit: la vara apunta hacia la cara en la que se apoya.
+            return switch (facing) {
+                case "up" -> 1;
+                case "down" -> 0;
+                case "north" -> 3;
+                case "south" -> 2;
+                case "west" -> 5;
+                case "east" -> 4;
+                default -> null;
+            };
+        }
+        if (name.equals("hopper")) {
+            Integer f = faceIndex(facing);
+            if (f == null) {
+                return null;
+            }
+            // Nukkit: la tolva apagada usa el bit 0x08.
+            return "false".equals(states.get("enabled")) ? f | 8 : f;
+        }
+        if (name.equals("observer")) {
+            Integer f = faceIndex(facing);
+            if (f == null) {
+                return null;
+            }
+            return "true".equals(states.get("powered")) ? f | 8 : f;
+        }
+        if (name.equals("cauldron")) {
+            // Nukkit: el nivel de agua va en los bits 1-2 (0x06).
+            return Math.min(Math.max(intState(states, "level", 0), 0), 3) << 1;
+        }
+        if (name.equals("repeater")) {
+            Integer d = doorIndex(facing);
+            if (d == null) {
+                return null;
+            }
+            // Nukkit: el retardo va en los bits 2-3 (retardo - 1).
+            int delay = Math.min(Math.max(intState(states, "delay", 1), 1), 4);
+            return d | ((delay - 1) << 2);
+        }
+        if (name.equals("comparator")) {
+            Integer d = doorIndex(facing);
+            if (d == null) {
+                return null;
+            }
+            return "subtract".equals(states.get("mode")) ? d | 4 : d;
+        }
+        if (name.equals("grindstone") || name.equals("bell")) {
+            Integer d = doorIndex(facing);
+            if (d == null) {
+                return null;
+            }
+            // Nukkit: el tipo de montaje va en los bits 2-3 (0 de pie, 1 colgado, 2 de costado).
+            int attachment = switch (states.getOrDefault("face", "floor")) {
+                case "ceiling" -> 1;
+                case "wall" -> 2;
+                default -> 0;
+            };
+            return d | (attachment << 2);
+        }
+        if (name.equals("chiseled_bookshelf")) {
+            Integer d = doorIndex(facing);
+            if (d == null) {
+                return null;
+            }
+            // Nukkit: la dirección va en los bits 6-7 y cada libro en un bit de los 0-5.
+            int books = 0;
+            for (int i = 0; i < 6; i++) {
+                if ("true".equals(states.get("slot_" + i + "_occupied"))) {
+                    books |= 1 << i;
+                }
+            }
+            return (d << 6) | books;
+        }
         if (name.endsWith("_sign") || name.endsWith("_banner") || name.equals("banner")) {
             // Carteles y estandartes de pie: el metadato es la rotación 0..15.
             try {
@@ -478,8 +804,80 @@ final class NukkitMotBlocks implements Blocks {
         return null;
     }
 
+    /** Maderas de corteza de Nukkit-MOT (no son troncos): su eje va en los bits 0x10 (x) y 0x20 (z). */
+    private static final Set<String> BARK_WOODS = Set.of("mangrove_wood", "cherry_wood", "pale_oak_wood", "poplar_wood");
+
     private static final Set<String> CHEST_LIKE = Set.of(
-            "chest", "trapped_chest", "ender_chest", "furnace", "lit_furnace", "dispenser", "dropper");
+            "chest", "trapped_chest", "ender_chest", "furnace", "lit_furnace");
+
+    /** Nombres Java que terminan en "_block" como parte del nombre (no es el sufijo del registro). */
+    private static final Set<String> KEEP_BLOCK_NAMES = Set.of("hay_block", "bone_block", "purpur_block");
+
+    /** Id de Nukkit-MOT para los bloques cuyo nombre de registro no se localiza por el nombre Java. */
+    private static final Map<String, Integer> ORIENTED_IDS = Map.of(
+            "bone_block", BlockID.BONE_BLOCK,
+            "purpur_block", BlockID.PURPUR_BLOCK,
+            "nether_portal", BlockID.NETHER_PORTAL,
+            "jack_o_lantern", BlockID.LIT_PUMPKIN,
+            "skeleton_skull", BlockID.SKULL_BLOCK,
+            "skeleton_wall_skull", BlockID.SKULL_BLOCK,
+            "piston_head", BlockID.PISTON_HEAD);
+
+    /** Índice de cara de Nukkit: abajo 0, arriba 1, norte 2, sur 3, oeste 4, este 5. */
+    private static Integer faceIndex(String facing) {
+        if (facing == null) {
+            return null;
+        }
+        return switch (facing) {
+            case "down" -> 0;
+            case "up" -> 1;
+            case "north" -> 2;
+            case "south" -> 3;
+            case "west" -> 4;
+            case "east" -> 5;
+            default -> null;
+        };
+    }
+
+    /** Forma del riel en Nukkit-MOT (cn.nukkit.utils.Rail.Orientation): las curvas van de 6 a 9. */
+    private static Integer railShape(String shape) {
+        if (shape == null) {
+            return null;
+        }
+        return switch (shape) {
+            case "north_south" -> 0;
+            case "east_west" -> 1;
+            case "ascending_east" -> 2;
+            case "ascending_west" -> 3;
+            case "ascending_north" -> 4;
+            case "ascending_south" -> 5;
+            case "south_east" -> 6;
+            case "south_west" -> 7;
+            case "north_west" -> 8;
+            case "north_east" -> 9;
+            default -> null;
+        };
+    }
+
+    private static Integer axisBits(String axis) {
+        if (axis == null) {
+            return null;
+        }
+        return switch (axis) {
+            case "y" -> 0;
+            case "x" -> 4;
+            case "z" -> 8;
+            default -> null;
+        };
+    }
+
+    private static int intState(Map<String, String> states, String key, int fallback) {
+        try {
+            return Integer.parseInt(states.get(key));
+        } catch (RuntimeException e) {
+            return fallback;
+        }
+    }
 
     /** Dirección horizontal de puertas, portones y camas en Nukkit: 0 sur, 1 oeste, 2 norte, 3 este. */
     private static Integer doorIndex(String facing) {
@@ -525,8 +923,14 @@ final class NukkitMotBlocks implements Blocks {
                 damage = metadata;
             }
             case 17 -> {
+                // Los bits 2-3 son el eje del tronco y deben conservarse.
                 nukkitId = BlockID.WOOD;
-                damage = metadata & 0x03;
+                damage = metadata & 0x0F;
+            }
+            case 118 -> {
+                // Caldera pre-1.13: el nivel de agua va en los bits 0-1; en Nukkit-MOT, en los bits 1-2.
+                nukkitId = BlockID.CAULDRON_BLOCK;
+                damage = (metadata & 0x03) << 1;
             }
             case 126 -> {
                 nukkitId = BlockID.WOODEN_SLAB;
@@ -620,7 +1024,7 @@ final class NukkitMotBlocks implements Blocks {
             id = aliasId(key);
         }
         if (id == null) {
-            Integer packed = VARIANTS.get(key);
+            Integer packed = VARIANTS.get(aliasKey(key));
             if (packed == null) {
                 return null;
             }
@@ -674,7 +1078,7 @@ final class NukkitMotBlocks implements Blocks {
             blockId = aliasId(key);
         }
         if (blockId == null) {
-            return VARIANTS.containsKey(key);
+            return VARIANTS.containsKey(aliasKey(key));
         }
         return registeredId(blockId);
     }
